@@ -28,6 +28,11 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
     a2_ = std::make_unique<Object3D>();
     a2_->Initialize(engineCommon_);
     a2_->SetModel(model_.get());
+    Transform a2Transform = { {3.f,3.f,3.f}, {-1.5f, -3.f, 0.f}, {0.f,-0.45f,0.f} };
+	a2_->SetTransform(a2Transform);
+    Material materialData2 = a2_->GetMaterialData();
+    materialData2.color = { 0.05f,0.05f,0.05f,1.f };
+    a2_->SetMaterialData(materialData2);
 
     b_ = std::make_unique<Sprite>();
     b_->Initialize(engineCommon_, spriteCommon_);
@@ -37,7 +42,7 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
     ball_->Initialize(engineCommon_);
     ball_->UsingTemplateModel(1);
 
-    engineCommon_->GetParticleManager().SetTexture("resources/circle.png");
+    engineCommon_->GetParticleManager().CreateFireEffect("torch1", { 0.0f, 0.0f, 0.0f });
 
     lastFrameTime_ = std::chrono::steady_clock::now();
 }

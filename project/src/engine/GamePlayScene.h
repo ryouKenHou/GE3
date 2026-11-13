@@ -32,7 +32,7 @@ private:
     Transform uvTransformBall_{ {1.0f,1.0f,1.0f}, {0.0f,0.0f,0.0f}, {0.0f,0.0f,0.0f} };
     Transform uvTransformSprite_{ {1.0f,1.0f,1.0f}, {0.0f,0.0f,0.0f}, {0.0f,0.0f,0.0f} };
 
-    bool showPlane_ = true;
+    bool showPlane_ = false;
     bool showPlane2_ = true;    
     bool showSprite_ = false;
     bool showBall_ = false;
