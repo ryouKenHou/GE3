@@ -67,3 +67,46 @@ inline Microsoft::WRL::ComPtr<ID3D12Resource> CreateBufferResource(ID3D12Device*
 	assert(SUCCEEDED(hr));
 	return resource;
 }
+
+
+// Utility functions for the engine
+#include <fstream>
+#include <sstream>
+#include <iomanip>
+
+namespace StrHelper{
+	inline std::string ToStr(const Vector3& v) {
+		std::ostringstream oss;
+		oss << v.x << "," << v.y << "," << v.z;
+		return oss.str();
+	}
+
+	inline std::string ToStr(const Vector4& v) {
+		std::ostringstream oss;
+		oss << v.x << "," << v.y << "," << v.z << "," << v.w;
+		return oss.str();
+	}
+
+	inline Vector3 ParseVector3(const std::string& s) {
+		Vector3 v{};
+		sscanf_s(s.c_str(), "%f,%f,%f", &v.x, &v.y, &v.z);
+		return v;
+	}
+
+	inline Vector4 ParseVector4(const std::string& s) {
+		Vector4 v{};
+		sscanf_s(s.c_str(), "%f,%f,%f,%f", &v.x, &v.y, &v.z, &v.w);
+		return v;
+	}
+
+	// Splits a "key=value" line. Returns false if the line isn't a valid pair.
+	inline bool SplitKeyValue(const std::string& line, std::string& key, std::string& value) {
+		size_t eq = line.find('=');
+		if (eq == std::string::npos) {
+			return false;
+		}
+		key = line.substr(0, eq);
+		value = line.substr(eq + 1);
+		return true;
+	}
+}

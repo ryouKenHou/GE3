@@ -61,6 +61,7 @@ void ParticleEmitter::CreateQuadMesh() {
 }
 
 void ParticleEmitter::SetTexture(const std::string& textureFilePath = "resources/circle.png") {
+	texturePath_ = textureFilePath;
 	DescriptorHandle texHandle = engineCommon_->GetTextureManager().Load(
 		textureFilePath,
 		engineCommon_->GetDevice(),
@@ -273,6 +274,36 @@ void ParticleEmitter::DrawImGui() {
 #endif
 }
 
+void ParticleEmitter::Serialize(std::ostream& out) const {
+	out << "[Emitter]\n";
+	out << "name=" << name_ << "\n";
+	out << "texture=" << texturePath_ << "\n";
+	out << "maxParticles=" << maxParticles_ << "\n";
+	out << "type=" << static_cast<int>(params_.type) << "\n";
+	out << "spawnPosition=" << StrHelper::ToStr(params_.spawnPosition) << "\n";
+	out << "spawnPositionJitter=" << StrHelper::ToStr(params_.spawnPositionJitter) << "\n";
+	out << "velocityMin=" << StrHelper::ToStr(params_.velocityMin) << "\n";
+	out << "velocityMax=" << StrHelper::ToStr(params_.velocityMax) << "\n";
+	out << "lifeTimeMin=" << params_.lifeTimeMin << "\n";
+	out << "lifeTimeMax=" << params_.lifeTimeMax << "\n";
+	out << "scaleStartMin=" << params_.scaleStartMin << "\n";
+	out << "scaleStartMax=" << params_.scaleStartMax << "\n";
+	out << "scaleEndMin=" << params_.scaleEndMin << "\n";
+	out << "scaleEndMax=" << params_.scaleEndMax << "\n";
+	out << "colorStart=" << StrHelper::ToStr(params_.colorStart) << "\n";
+	out << "colorEnd=" << StrHelper::ToStr(params_.colorEnd) << "\n";
+	out << "colorVariance=" << params_.colorVariance << "\n";
+	out << "gravity=" << StrHelper::ToStr(params_.gravity) << "\n";
+	out << "turbulenceStrength=" << params_.turbulenceStrength << "\n";
+	out << "turbulenceFrequency=" << params_.turbulenceFrequency << "\n";
+	out << "drag=" << params_.drag << "\n";
+	out << "continuousEmit=" << (params_.continuousEmit ? 1 : 0) << "\n";
+	out << "emitRate=" << params_.emitRate << "\n";
+	out << "emitCountManual=" << params_.emitCountManual << "\n";
+	out << "isActive=" << (params_.isActive ? 1 : 0) << "\n";
+	out << "\n"; // blank line separates blocks
+}
+
 // =====================================================================
 // ParticleManager
 // =====================================================================
@@ -282,15 +313,16 @@ void ParticleManager::Initialize(EngineCommon* engineCommon) {
 }
 
 bool ParticleManager::CreateEmitter(const std::string& name, uint32_t maxParticles, const EmitterParams& params, const std::string& textureFilePath) {
-	if (emitters_.find(name) != emitters_.end()) {
-		return false;
+	std::string uniqueName = name;
+	if (emitters_.find(uniqueName) != emitters_.end()) {
+		uniqueName = uniqueName + "_" + std::to_string(emitters_.size());
 	}
 
 	ParticleEmitter emitter;
-	emitter.Initialize(engineCommon_, name, maxParticles, params);
+	emitter.Initialize(engineCommon_, uniqueName, maxParticles, params);
 	emitter.SetTexture(textureFilePath);
 
-	emitters_.emplace(name, std::move(emitter));
+	emitters_.emplace(uniqueName, std::move(emitter));
 	return true;
 }
 
@@ -390,6 +422,45 @@ void ParticleManager::DrawImGui() {
 		EmitterParams p;
 		CreateEmitter("emitter" + std::to_string(emitters_.size()), 256, p);
 	}
+	// ---------- Save / Load ----------
+	ImGui::InputText("File Path", saveLoadPathBuf_, sizeof(saveLoadPathBuf_));
+	if (ImGui::Button("Save All")) {
+		if (!SaveAllToFile(saveLoadPathBuf_)) {
+			ImGui::OpenPopup("SaveFailed");
+		}
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Clear and Load")) {
+		// Reset current state before loading.
+		for (auto& [name, emitter] : emitters_) {
+			emitter.GetParams().isActive = false; // Mark for removal
+		}
+		fields_.clear();
+
+		// load
+		if (!LoadAllFromFile(saveLoadPathBuf_)) {
+			ImGui::OpenPopup("LoadFailed");
+		}
+	}
+
+	ImGui::SameLine();
+	if (ImGui::Button("Load new")) {
+		// load
+		if (!LoadAllFromFile(saveLoadPathBuf_)) {
+			ImGui::OpenPopup("LoadFailed");
+		}
+	}
+
+	if (ImGui::BeginPopup("SaveFailed")) {
+		ImGui::Text("Failed to open file for writing.");
+		ImGui::EndPopup();
+	}
+	if (ImGui::BeginPopup("LoadFailed")) {
+		ImGui::Text("Failed to open file for reading.");
+		ImGui::EndPopup();
+	}
+
+	ImGui::Separator();
 
 	ImGui::Separator();
 
@@ -473,4 +544,134 @@ ParticleField* ParticleManager::GetField(size_t index) {
 		return &fields_[index];
 	}
 	return nullptr;
+}
+
+bool ParticleManager::SaveAllToFile(const std::string& filePath) const {
+	std::ofstream out(filePath, std::ios::out | std::ios::trunc);
+	if (!out.is_open()) {
+		return false;
+	}
+
+	for (const auto& [name, emitter] : emitters_) {
+		emitter.Serialize(out);
+	}
+
+	for (const auto& field : fields_) {
+		out << "[Field]\n";
+		out << "type=" << static_cast<int>(field.type) << "\n";
+		out << "enabled=" << (field.enabled ? 1 : 0) << "\n";
+		out << "direction=" << StrHelper::ToStr(field.direction) << "\n";
+		out << "strength=" << field.strength << "\n";
+		out << "areaMin=" << StrHelper::ToStr(field.area.min) << "\n";
+		out << "areaMax=" << StrHelper::ToStr(field.area.max) << "\n";
+		out << "\n";
+	}
+
+	return true;
+}
+
+bool ParticleManager::LoadAllFromFile(const std::string& filePath) {
+	std::ifstream in(filePath);
+	if (!in.is_open()) {
+		return false;
+	}
+
+	enum class Section { None, Emitter, Field };
+	Section section = Section::None;
+
+	std::string name;
+	std::string texture;
+	uint32_t maxParticles = 256;
+	EmitterParams params{};
+
+	ParticleField field{};
+
+	auto flushEmitter = [&]() {
+		if (!name.empty()) {
+			CreateEmitter(name, maxParticles, params, texture.empty() ? "resources/circle.png" : texture);
+		}
+		name.clear();
+		texture.clear();
+		maxParticles = 256;
+		params = EmitterParams{};
+		};
+
+	auto flushField = [&]() {
+		if (section == Section::Field) {
+			AddField(field);
+		}
+		field = ParticleField{};
+		};
+
+	std::string line;
+	while (std::getline(in, line)) {
+		// Strip trailing \r in case the file has CRLF line endings.
+		if (!line.empty() && line.back() == '\r') {
+			line.pop_back();
+		}
+
+		if (line.empty()) {
+			continue;
+		}
+
+		if (line == "[Emitter]") {
+			flushEmitter();
+			flushField();
+			section = Section::Emitter;
+			continue;
+		}
+		if (line == "[Field]") {
+			flushEmitter();
+			flushField();
+			section = Section::Field;
+			continue;
+		}
+
+		std::string key, value;
+		if (!StrHelper::SplitKeyValue(line, key, value)) {
+			continue;
+		}
+
+		if (section == Section::Emitter) {
+			if (key == "name") name = value;
+			else if (key == "texture") texture = value;
+			else if (key == "maxParticles") maxParticles = static_cast<uint32_t>(std::stoul(value));
+			else if (key == "type") params.type = static_cast<ParticleType>(std::stoi(value));
+			else if (key == "spawnPosition") params.spawnPosition = StrHelper::ParseVector3(value);
+			else if (key == "spawnPositionJitter") params.spawnPositionJitter = StrHelper::ParseVector3(value);
+			else if (key == "velocityMin") params.velocityMin = StrHelper::ParseVector3(value);
+			else if (key == "velocityMax") params.velocityMax = StrHelper::ParseVector3(value);
+			else if (key == "lifeTimeMin") params.lifeTimeMin = std::stof(value);
+			else if (key == "lifeTimeMax") params.lifeTimeMax = std::stof(value);
+			else if (key == "scaleStartMin") params.scaleStartMin = std::stof(value);
+			else if (key == "scaleStartMax") params.scaleStartMax = std::stof(value);
+			else if (key == "scaleEndMin") params.scaleEndMin = std::stof(value);
+			else if (key == "scaleEndMax") params.scaleEndMax = std::stof(value);
+			else if (key == "colorStart") params.colorStart = StrHelper::ParseVector4(value);
+			else if (key == "colorEnd") params.colorEnd = StrHelper::ParseVector4(value);
+			else if (key == "colorVariance") params.colorVariance = std::stof(value);
+			else if (key == "gravity") params.gravity = StrHelper::ParseVector3(value);
+			else if (key == "turbulenceStrength") params.turbulenceStrength = std::stof(value);
+			else if (key == "turbulenceFrequency") params.turbulenceFrequency = std::stof(value);
+			else if (key == "drag") params.drag = std::stof(value);
+			else if (key == "continuousEmit") params.continuousEmit = (std::stoi(value) != 0);
+			else if (key == "emitRate") params.emitRate = std::stof(value);
+			else if (key == "emitCountManual") params.emitCountManual = std::stoi(value);
+			else if (key == "isActive") params.isActive = (std::stoi(value) != 0);
+		}
+		else if (section == Section::Field) {
+			if (key == "type") field.type = static_cast<FieldType>(std::stoi(value));
+			else if (key == "enabled") field.enabled = (std::stoi(value) != 0);
+			else if (key == "direction") field.direction = StrHelper::ParseVector3(value);
+			else if (key == "strength") field.strength = std::stof(value);
+			else if (key == "areaMin") field.area.min = StrHelper::ParseVector3(value);
+			else if (key == "areaMax") field.area.max = StrHelper::ParseVector3(value);
+		}
+	}
+
+	// Flush the last pending block (file doesn't necessarily end with a blank line).
+	flushEmitter();
+	flushField();
+
+	return true;
 }

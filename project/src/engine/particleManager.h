@@ -106,6 +106,7 @@ public:
 	const std::string& GetName() const { return name_; }
 	size_t GetAliveCount() const { return particles_.size(); }
 
+	void Serialize(std::ostream& out) const;
 private:
 	void CreateQuadMesh();
 	void ApplyFields(ParticleData& p, float deltaTime, const std::vector<ParticleField>& fields);
@@ -113,6 +114,7 @@ private:
 
 	EngineCommon* engineCommon_ = nullptr;
 	std::string name_;
+	std::string texturePath_;
 	EmitterParams params_;
 
 	Microsoft::WRL::ComPtr<ID3D12Resource> vertexResource_;
@@ -167,8 +169,16 @@ public:
 	ParticleField* GetField(size_t index);
 	size_t GetFieldCount() const { return fields_.size(); }
 
+	// ---------- Save / Load (plain-text, no external dependency) ----------
+	// Saves every emitter + every field to a single file.
+	bool SaveAllToFile(const std::string& filePath) const;
+	// Clears all current emitters/fields and recreates them from the file.
+	bool LoadAllFromFile(const std::string& filePath);
+
 private:
 	EngineCommon* engineCommon_ = nullptr;
 	std::unordered_map<std::string, ParticleEmitter> emitters_;
 	std::vector<ParticleField> fields_;
+
+	char saveLoadPathBuf_[256] = "resources/particles/preset.json";
 };
