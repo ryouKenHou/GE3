@@ -7,6 +7,8 @@
 #include <type_traits>
 
 #include "GameObject.h"
+#include "Bullet.h"
+#include "Enemy.h"
 
 #ifdef _DEBUG
 #include "../../externals/imgui/imgui/imgui.h"
@@ -54,6 +56,9 @@ public:
 				gameObject->UpdateTransform(viewProjectionMatrix);
 			}
 		}
+
+		ProcessBulletEnemyCollisions();
+		RemoveDestroyed();
 
 		// Merge in any GameObjects created during this update pass (e.g. bullets
 		// spawned by the player). Doing this after the loop avoids mutating
@@ -179,6 +184,40 @@ private:
 			std::remove_if(gameObjects_.begin(), gameObjects_.end(),
 				[](const std::unique_ptr<GameObject>& go) { return go->IsDestroyed(); }),
 			gameObjects_.end());
+	}
+
+	// One bullet can pierce multiple enemies but cannot hit the same enemy twice.
+	void ProcessBulletEnemyCollisions() {
+		for (auto& bulletObj : gameObjects_) {
+			if (bulletObj->IsDestroyed() || !bulletObj->IsActive()) {
+				continue;
+			}
+			Bullet* bullet = dynamic_cast<Bullet*>(bulletObj.get());
+			if (bullet == nullptr) {
+				continue;
+			}
+
+			for (auto& enemyObj : gameObjects_) {
+				if (enemyObj->IsDestroyed() || !enemyObj->IsActive()) {
+					continue;
+				}
+				Enemy* enemy = dynamic_cast<Enemy*>(enemyObj.get());
+				if (enemy == nullptr || enemy->IsSpawning() || enemy->IsDead()) {
+					continue;
+				}
+				if (bullet->HasHit(enemy->GetID())) {
+					continue;
+				}
+
+				float distance = (bullet->GetPosition() - enemy->GetPosition()).Length();
+				float contactDistance = bullet->GetCollider().radius + enemy->GetCollider().radius;
+				if (distance <= contactDistance) {
+					bullet->MarkHit(enemy->GetID());
+					bullet->Flash({ 1.0f, 1.0f, 0.4f, 1.0f }, 0.15f);
+					enemy->TakeDamage(bullet->GetDamage());
+				}
+			}
+		}
 	}
 
 	EngineCommon* engineCommon_ = nullptr;

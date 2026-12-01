@@ -173,7 +173,10 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClCompile Include="src\engine\SceneManager.cpp" />
     <ClCompile Include="src\engine\TitleScene.cpp" />
     <ClCompile Include="src\gameObject\Bullet.cpp" />
+    <ClInclude Include="src\gameObject\Enemy.h" />
+    <ClInclude Include="src\gameObject\EnemySpawner.h" />
     <ClInclude Include="src\gameObject\gameObject.h" />
+    <ClCompile Include="src\gameObject\Enemy.cpp" />
     <ClCompile Include="src\gameObject\GameObjectManager.cpp" />
     <ClCompile Include="src\gameObject\Player.cpp" />
     <ClCompile Include="src\gameObject\GameObject.cpp" />

@@ -117,6 +117,9 @@
     <ClCompile Include="src\gameObject\GameObject.cpp">
       <Filter>來源檔案</Filter>
     </ClCompile>
+    <ClCompile Include="src\gameObject\Enemy.cpp">
+      <Filter>來源檔案</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Text Include=".editorconfig" />
@@ -213,6 +216,12 @@
       <Filter>來源檔案</Filter>
     </ClInclude>
     <ClInclude Include="src\gameObject\ParticleTrailComponent.hpp">
+      <Filter>標頭檔</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gameObject\Enemy.h">
+      <Filter>標頭檔</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gameObject\EnemySpawner.h">
       <Filter>標頭檔</Filter>
     </ClInclude>
   </ItemGroup>

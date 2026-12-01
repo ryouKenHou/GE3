@@ -20,7 +20,7 @@ ConstantBuffer<TransformationMatrix> gTransformationMatrix : register(b0);
 
 // How far to push the shell out, in object space units. Expose via a CBV
 // or just hardcode/tweak for now.
-static const float kOutlineWidth = 0.05f;
+static const float kOutlineWidth = 0.1f;
 
 VertexShaderOutput main(VertexShaderInput input)
 {

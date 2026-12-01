@@ -7,6 +7,7 @@
 #include "particleManager.h"
 #include "GameObjectManager.h"
 #include "Player.h"
+#include "EnemySpawner.h"
 #include <memory>
 #include <chrono>
 
@@ -56,4 +57,6 @@ private:
     float deltaTime_ = 0.0f;
 
 	bool cameraFollowPlayer_ = true;
+
+	EnemySpawner enemySpawner_;
 };

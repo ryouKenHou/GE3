@@ -30,6 +30,19 @@ void Player::Update(float deltaTime) {
 	trail_.SyncPosition(GetPosition());
 }
 
+void Player::TakeDamage(float amount) {
+	if (IsDead()) {
+		return;
+	}
+
+	health_ -= amount;
+	Flash({ 1.0f, 0.1f, 0.1f, 1.0f }, 0.3f);
+
+	if (health_ <= 0.0f) {
+		health_ = 0.0f;
+	}
+}
+
 void Player::HandleMove(float deltaTime) {
 	InputSystem& input = GetEngineCommon()->GetInputSystem();
 

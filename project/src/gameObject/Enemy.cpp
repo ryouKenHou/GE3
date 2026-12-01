@@ -1,0 +1,100 @@
+#include "Enemy.h"
+#include "GameObjectManager.h"
+#include "Player.h"
+#include <cmath>
+#include <algorithm>
+
+void Enemy::Initialize(EngineCommon* engineCommon, Model* model) {
+	GameObject::Initialize(engineCommon, model);
+
+	collider_.radius = 0.6f;
+
+	spawnTimer_ = 0.0f;
+	// Start tiny and grow into targetScale_ over spawnDuration_ seconds.
+	SetScale({ 0.01f, 0.01f, 0.01f });
+}
+
+void Enemy::Update(float deltaTime) {
+	if (IsSpawning()) {
+		spawnTimer_ += deltaTime;
+		float t = std::clamp(spawnTimer_ / spawnDuration_, 0.0f, 1.0f);
+		Vector3 scale = targetScale_ * t;
+		SetScale(scale);
+		return; // don't move/attack while playing the spawn animation
+	}
+
+	GameObject* playerObject = GameObjectManager::GetInstance().Find("Player");
+	if (playerObject == nullptr) {
+		return;
+	}
+
+	Vector3 toPlayer = playerObject->GetPosition() - GetPosition();
+	float distance = toPlayer.Length();
+
+	if (distance > 0.0001f) {
+		Vector3 moveDir = toPlayer.Normalized();
+
+		// Face the player.
+		float targetYaw = std::atan2(moveDir.x, moveDir.z);
+		float currentYaw = GetRotation().y;
+
+		float deltaYaw = targetYaw - currentYaw;
+		constexpr float kPi = 3.14159265358979323846f;
+		while (deltaYaw > kPi) deltaYaw -= 2.0f * kPi;
+		while (deltaYaw < -kPi) deltaYaw += 2.0f * kPi;
+
+		float maxStep = turnSpeed_ * deltaTime;
+		float appliedYaw = (std::abs(deltaYaw) <= maxStep) ? targetYaw : currentYaw + (deltaYaw > 0.0f ? maxStep : -maxStep);
+		SetRotation({ GetRotation().x, appliedYaw, GetRotation().z });
+
+		// Move toward the player.
+		SetPosition(GetPosition() + moveDir * (moveSpeed_ * deltaTime));
+	}
+
+	// Contact damage: if close enough to the player, deal damage and destroy self.
+	float contactDistance = collider_.radius + playerObject->GetCollider().radius;
+	if (distance <= contactDistance) {
+		Player* player = static_cast<Player*>(playerObject);
+		player->TakeDamage(contactDamage_);
+		Destroy();
+	}
+}
+
+void Enemy::TakeDamage(float amount) {
+	if (IsDead()) {
+		return;
+	}
+
+	health_ -= amount;
+	Flash({ 1.0f, 0.1f, 0.1f, 1.0f }, 0.25f);
+
+	if (health_ <= 0.0f) {
+		health_ = 0.0f;
+		Destroy();
+	}
+}
+
+void Enemy::Draw() {
+	if (!isActive_ || isDestroyed_ || model_ == nullptr) {
+		return;
+	}
+
+	std::vector<D3D12_GPU_VIRTUAL_ADDRESS> materialAddresses;
+	materialAddresses.reserve(materialInstances_.size());
+	for (auto& instance : materialInstances_) {
+		materialAddresses.push_back(instance.resource->GetGPUVirtualAddress());
+	}
+
+	if (outlineEnabled_) {
+		model_->SetPSOType(PSOType::Outline);
+		model_->DrawWithTransform(materialAddresses, wvpResource_->GetGPUVirtualAddress());
+		model_->SetPSOType(PSOType::Toon3D);
+	}
+
+	model_->DrawWithTransform(materialAddresses, wvpResource_->GetGPUVirtualAddress());
+
+	if (drawCollider_) {
+		ball_->SetPSOType(PSOType::Wireframe);
+		ball_->Draw();
+	}
+}

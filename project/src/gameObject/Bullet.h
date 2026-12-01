@@ -2,6 +2,9 @@
 
 #include "GameObject.h"
 #include "ParticleTrailComponent.hpp"
+#include <vector>
+#include <algorithm>
+
 class Bullet : public GameObject {
 public:
 	// direction must be a normalized world-space vector; rotationY is only used for visuals.
@@ -10,13 +13,23 @@ public:
 	void Update(float deltaTime) override;
 	void Draw() override;
 
+	float GetDamage() const { return damage_; }
+	void SetDamage(float damage) { damage_ = damage; }
+
+	bool HasHit(int enemyID) const {
+		return std::find(hitEnemyIDs_.begin(), hitEnemyIDs_.end(), enemyID) != hitEnemyIDs_.end();
+	}
+	void MarkHit(int enemyID) { hitEnemyIDs_.push_back(enemyID); }
+
 private:
 	Vector3 direction_{ 0.0f, 0.0f, 1.0f };
 	float speed_ = 20.0f;
 	float lifeTime_ = 3.0f;
 	float aliveTime_ = 0.0f;
+	float damage_ = 10.0f;
 
 	bool outlineEnabled_ = true;
 
 	ParticleTrailComponent trail_;
+	std::vector<int> hitEnemyIDs_;
 };

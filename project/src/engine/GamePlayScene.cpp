@@ -31,7 +31,7 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
     a2_ = std::make_unique<Object3D>();
     a2_->Initialize(engineCommon_);
     a2_->SetModel(model_.get());
-    Transform a2Transform = { {30.f,30.f,3.f}, {-1.571f, -3.f, 0.f}, {0.f,-0.45f,0.f} };
+    Transform a2Transform = { {10.f,10.f,3.f}, {-1.571f, -3.f, 0.f}, {0.f,-0.45f,0.f} };
 	a2_->SetTransform(a2Transform);
     Material materialData2 = a2_->GetMaterialData();
     materialData2.color = { 0.05f,0.05f,0.05f,1.f };
@@ -62,6 +62,10 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
     enemyModel_ = std::make_unique<Model>();
     enemyModel_->Initialize(engineCommon_);
     enemyModel_->LoadModel("resources/models/enemy", "enemy.obj");
+
+    enemySpawner_.Initialize(enemyModel_.get());
+    enemySpawner_.SetSpawnInterval(2.0f);
+    enemySpawner_.SetSpawnRange(8.0f, 15.0f);
 
     GameObjectManager::GetInstance().Initialize(engineCommon);
     Player* player = GameObjectManager::GetInstance().CreateGameObject<Player>("Player", playerModel_.get());
@@ -146,6 +150,11 @@ void GamePlayScene::Update() {
     //ball_->materialData_->uvTransform = Matrix4x4::MakeAffineMatrix(uvTransformBall_.scale, uvTransformBall_.rotation, uvTransformBall_.translation);
 
     GameObjectManager::GetInstance().Update(deltaTime, debugCamera_->getViewProjectionMatrix());
+
+    GameObject* playerForSpawn = GameObjectManager::GetInstance().Find("Player");
+    if (playerForSpawn) {
+        enemySpawner_.Update(deltaTime, playerForSpawn->GetPosition());
+    }
 
 }
 

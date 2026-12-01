@@ -1,0 +1,37 @@
+#pragma once
+
+#include "GameObject.h"
+
+class Enemy : public GameObject {
+public:
+	void Initialize(EngineCommon* engineCommon, Model* model) override;
+	void Update(float deltaTime) override;
+	void Draw() override;
+
+	void SetMoveSpeed(float speed) { moveSpeed_ = speed; }
+	void SetTurnSpeed(float speed) { turnSpeed_ = speed; }
+	void SetContactDamage(float damage) { contactDamage_ = damage; }
+	void SetHealth(float health) { health_ = maxHealth_ = health; }
+	void SetTargetScale(const Vector3& scale) { targetScale_ = scale; }
+
+	void TakeDamage(float amount);
+	float GetHealth() const { return health_; }
+	bool IsDead() const { return health_ <= 0.0f; }
+
+	bool IsSpawning() const { return spawnTimer_ < spawnDuration_; }
+
+private:
+	float moveSpeed_ = 2.0f;
+	float turnSpeed_ = 8.0f;
+	float contactDamage_ = 10.0f;
+
+	float health_ = 30.0f;
+	float maxHealth_ = 30.0f;
+
+	// --- Spawn animation ---
+	float spawnTimer_ = 0.0f;
+	float spawnDuration_ = 0.5f;
+	Vector3 targetScale_{ 0.6f, 0.6f, 0.6f };
+
+	bool outlineEnabled_ = true;
+};

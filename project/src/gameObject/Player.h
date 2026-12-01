@@ -13,6 +13,10 @@ public:
 	void SetRotationSpeed(float speed) { turnSpeed_ = speed; }
 	void SetShootCooldown(float seconds) { shootCooldown_ = seconds; }
 
+	void TakeDamage(float amount);
+	float GetHealth() const { return health_; }
+	bool IsDead() const { return health_ <= 0.0f; }
+
 	void Update(float deltaTime) override;
 	void Initialize(EngineCommon* engineCommon, Model* model) override;
 	void Draw() override;
@@ -32,4 +36,6 @@ private:
 	Vector3 facing_{ 0.0f, 0.0f, 1.0f };
 	bool outlineEnabled_ = true;
 	ParticleTrailComponent trail_;
+
+	float health_ = 100.0f;
 };
