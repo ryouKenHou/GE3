@@ -47,6 +47,15 @@ void PSOManager::Initialize(ID3D12Device* device) {
         //.DisableDepthWrite()
         .Build(device);
 
+    IDxcBlob* toonPixelShaderBlob = LoadOrGetShader(L"shader/Toon3d.PS.hlsl", L"ps_6_0", dxcUtils, dxcCompiler, includeHandler);
+    assert(toonPixelShaderBlob != nullptr);
+
+    enumPipelines_[PSOType::Toon3D] = PSOBuilder()
+        .SetRootSignature(rootSignatures_[rootSignatureType::Default].Get())
+        .SetShaders(vertexShaderBlob, toonPixelShaderBlob) // reuse the normal VS, since geometry/UV/normal are unchanged
+        .SetInputLayout(inputLayout)
+        .Build(device);
+
     IDxcBlob* particleVertexShaderBlob = LoadOrGetShader(L"shader/Particle.VS.hlsl", L"vs_6_0", dxcUtils, dxcCompiler, includeHandler);
     assert(particleVertexShaderBlob != nullptr);
     IDxcBlob* particlePixelShaderBlob = LoadOrGetShader(L"shader/Particle.PS.hlsl", L"ps_6_0", dxcUtils, dxcCompiler, includeHandler);
@@ -58,6 +67,17 @@ void PSOManager::Initialize(ID3D12Device* device) {
         .SetInputLayout(inputLayout) // position/texcoord/normal only; SV_InstanceID needs no vertex-buffer slot
         .EnableAlphaBlending()
         .DisableDepthWrite()
+        .Build(device);
+
+    IDxcBlob* outlineVSBlob = LoadOrGetShader(L"shader/OutlineEffect.VS.hlsl", L"vs_6_0", dxcUtils, dxcCompiler, includeHandler);
+    IDxcBlob* outlinePSBlob = LoadOrGetShader(L"shader/OutlineEffect.PS.hlsl", L"ps_6_0", dxcUtils, dxcCompiler, includeHandler);
+    assert(outlineVSBlob && outlinePSBlob);
+
+    enumPipelines_[PSOType::Outline] = PSOBuilder()
+        .SetRootSignature(rootSignatures_[rootSignatureType::Default].Get())
+        .SetShaders(outlineVSBlob, outlinePSBlob)
+        .SetInputLayout(inputLayout) // same vertex layout; PS/VS just ignore texcoord/extra data
+        .SetCullFront()
         .Build(device);
 }
 
@@ -87,7 +107,7 @@ IDxcBlob* PSOManager::CompileShader(
     Log::LogMessage(ConvertString(std::format(L"Begin CompileShader: path:{}, profile:{}.\n", filePath, profile)));
     Microsoft::WRL::ComPtr<IDxcBlobEncoding> shaderSource = nullptr;
     HRESULT hr = dxcUtils->LoadFile(filePath.c_str(), nullptr, &shaderSource);
-    assert(SUCCEEDED(hr));
+    assert(SUCCEEDED(hr) && "Failed to load shader file.");
 
     DxcBuffer shaderSourceBuffer;
     shaderSourceBuffer.Ptr = shaderSource->GetBufferPointer();

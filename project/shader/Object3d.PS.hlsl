@@ -40,5 +40,7 @@ PixelShaderOuput main(VertexShaderOutput input)
         discard;
     }
     
+    output.color.rgb += gMaterial.effectColor.rgb * gMaterial.effectColorIntensity;
+    
     return output;
 }

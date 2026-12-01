@@ -11,6 +11,9 @@
 
 class DebugCamera {
 private:
+	// Euler angles (radians), in X, Y, Z order. This is the single source of
+	// truth for manual rotation; matRot_ is rebuilt from it each time it changes.
+	Vector3 rotation_ = { 0, 0, 0 };
 	Matrix4x4 matRot_ = Matrix4x4::Identity();
 	Vector3 translation_ = { 0,0,0 };
 	Matrix4x4 viewMatrix_ = Matrix4x4::Identity();
@@ -31,9 +34,15 @@ private:
 	float shakeMagnitude_ = 0.0f;
 	Vector3 shakeOffset_ = { 0,0,0 };
 
+	// Rebuilds matRot_ from rotation_ (X * Y * Z order, matching Initialize()).
+	void UpdateRotationMatrix();
+
 public:
 
 	void SetIsControlEnable(bool flag) { isControlEnabled_ = flag; };
+
+	void SetIsControlRotationEnabled(bool flag) { isControlRotationEnabled_ = flag; }
+	bool IsControlRotationEnabled() const { return isControlRotationEnabled_; }
 
 	// Point of interest the camera should always face while look-at mode is enabled.
 	void SetLookAtTarget(const Vector3& target) { lookAtTarget_ = target; }
@@ -44,6 +53,21 @@ public:
 	void Initialize(int kClientWidth, int kClientHeight, Transform transform);
 
 	void Update(BYTE key[256]);
+
+	// ---------------- Rotation control ----------------
+	// Directly sets the camera's Euler rotation (radians) and rebuilds matRot_.
+	void SetRotation(const Vector3& rotation) {
+		rotation_ = rotation;
+		UpdateRotationMatrix();
+	}
+
+	// Adds a delta rotation (radians) to the current rotation.
+	void AddRotation(const Vector3& deltaRotation) {
+		rotation_ = rotation_ + deltaRotation;
+		UpdateRotationMatrix();
+	}
+
+	const Vector3& GetRotation() const { return rotation_; }
 
 	// Starts a short camera shake (e.g. when the player shoots). Safe to call
 	// repeatedly; restarts the shake with the given parameters.

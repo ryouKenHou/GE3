@@ -19,6 +19,7 @@ private:
 
 		Microsoft::WRL::ComPtr<ID3D12Resource> materialResource;
 		Material* materialData = nullptr;
+		Material defaultMaterial = { {1.0f, 1.0f, 1.0f, 1.0f}, 1 };
 	};
 	Microsoft::WRL::ComPtr<ID3D12Resource> wvpResource;
 	
@@ -31,7 +32,7 @@ private:
 
 	// Shared draw path: binds the mesh (vertex/index buffer + texture) and issues the draw call,
 	// using caller-supplied CBV addresses for material/WVP so each instance can have its own transform.
-	void DrawInternal(D3D12_GPU_VIRTUAL_ADDRESS materialGPUAddress, D3D12_GPU_VIRTUAL_ADDRESS wvpGPUAddress);
+	void DrawInternal(const std::vector<D3D12_GPU_VIRTUAL_ADDRESS>& materialGPUAddresses, D3D12_GPU_VIRTUAL_ADDRESS wvpGPUAddress);
 
 public:
 	TransformationMatrix* wvpData = nullptr;
@@ -47,7 +48,13 @@ public:
 	// Instanced draw: an Object3D (or any owner) supplies its own material/WVP CBV addresses,
 	// so multiple instances can share this Model's mesh/texture while keeping separate transforms.
 	void DrawWithTransform(D3D12_GPU_VIRTUAL_ADDRESS materialGPUAddress, D3D12_GPU_VIRTUAL_ADDRESS wvpGPUAddress) {
-		DrawInternal(materialGPUAddress, wvpGPUAddress);
+		DrawInternal(std::vector<D3D12_GPU_VIRTUAL_ADDRESS>(modelParts_.size(), materialGPUAddress), wvpGPUAddress);
+	}
+
+	// Per-submesh override: pass one CBV address per part so each GameObject can tint
+	// individual submeshes independently.
+	void DrawWithTransform(const std::vector<D3D12_GPU_VIRTUAL_ADDRESS>& materialGPUAddresses, D3D12_GPU_VIRTUAL_ADDRESS wvpGPUAddress) {
+		DrawInternal(materialGPUAddresses, wvpGPUAddress);
 	}
 
 	D3D12_GPU_DESCRIPTOR_HANDLE GetTextureSRVHandle() const { return modelParts_.back().textureSrvGPUHandle; }
@@ -70,5 +77,23 @@ public:
 
 	const Material& GetMaterial() const {
 		return *materialData_;
+	}
+
+	const Material& GetPartDefaultMaterial(size_t partIndex) const {
+		if (partIndex < modelParts_.size()) {
+			return modelParts_[partIndex].defaultMaterial;
+		}
+		else {
+			static Material defaultMaterial = { {1.0f, 1.0f, 1.0f, 1.0f}, 1 };
+			return defaultMaterial;
+		}
+	}
+
+	const size_t GetPartCount() const {
+		return modelParts_.size();
+	}
+
+	void SetPSOType(PSOType psoType) {
+		psoType_ = psoType;
 	}
 };

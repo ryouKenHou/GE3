@@ -7,7 +7,7 @@ class GameObject {
 public:
 	virtual ~GameObject() = default;
 
-	void Initialize(EngineCommon* engineCommon, Model* model);
+	virtual void Initialize(EngineCommon* engineCommon, Model* model);
 
 	// Behavior hook: override in derived classes (Player, Bullet, ...) for per-frame logic.
 	virtual void Update(float deltaTime) {}
@@ -65,14 +65,30 @@ public:
 
 	// --- Material (per-instance) ---
 	void SetColor(const Vector4& color) {
-		if (materialData_) {
-			materialData_->color = color;
+		for (auto& instance : materialInstances_) {
+			if (instance.data) {
+				instance.data->color = color;
+			}
 		}
 	}
 
+	// Tints a single submesh (e.g. "body" vs "visor" on a character model).
+	void SetColor(size_t partIndex, const Vector4& color) {
+		if (partIndex < materialInstances_.size() && materialInstances_[partIndex].data) {
+			materialInstances_[partIndex].data->color = color;
+		}
+	}
+
+	const Vector4& GetEffectColor() const { return flashColor_; }
+	void SetEffectColor(const Vector4& color) { flashColor_ = color; }
+
+	size_t GetPartCount() const { return materialInstances_.size(); }
+
 	void SetEnableLighting(bool enable) {
-		if (materialData_) {
-			materialData_->enableLighting = enable ? 1 : 0;
+		for (auto& instance : materialInstances_) {
+			if (instance.data) {
+				instance.data->enableLighting = enable ? 1 : 0;
+			}
 		}
 	}
 
@@ -82,6 +98,45 @@ public:
 
 	bool IsVisible() const { return isVisible_; }
 
+	void  SetDrawOffset(const Transform& offset) {
+		drawOffset_ = offset;
+		isTransformDirty_ = true;
+	}
+	void  SetDrawOffsetTranslation(const Vector3& translation) {
+		drawOffset_.translation = translation;
+		isTransformDirty_ = true;
+	}
+	void SetDrawOffsetRotation(const Vector3& rotation) {
+		drawOffset_.rotation = rotation;
+		isTransformDirty_ = true;
+	}
+	void SetDrawOffsetScale(const Vector3& scale) {
+		drawOffset_.scale = scale;
+		isTransformDirty_ = true;
+	}
+
+	const Transform& GetDrawOffset() const { return drawOffset_; }
+
+	void Flash(const Vector4& flashColor, float duration, float shakeMagnitude = 0.10f) {
+		flashColor_ = flashColor;
+		flashDuration_ = duration;
+		flashTimer_ = duration;
+		shakeMagnitude_ = shakeMagnitude;
+	}
+
+	// Must be called once per frame regardless of whether Update() is overridden
+	// (see GameObjectManager::Update, which calls this unconditionally).
+	void UpdateHitFlash(float deltaTime);
+
+	void SetShowCollider(bool show) { drawCollider_ = show; }
+	const bool GetShowCollider() const { return drawCollider_; }
+	const SphereCollider& GetCollider() const { return collider_; }
+	void SetCollider(const SphereCollider& collider) { collider_ = collider; }
+	void SetColliderRadius(float radius) { collider_.radius = radius; }
+
+	int GetID() const { return id_; }
+	void  SetID(int id) { id_ = id; }
+
 protected:
 	EngineCommon* GetEngineCommon() const { return engineCommon_; }
 
@@ -89,17 +144,35 @@ protected:
 	Model* model_ = nullptr; // non-owning: mesh/texture can be shared across instances
 
 	std::string name_;
+	int id_ = -1; // unique ID assigned by GameObjectManager
 	bool isActive_ = true;
 	bool isDestroyed_ = false;
 	bool isVisible_ = false;
 
 	Transform transform_{ { 1.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f } };
+	Transform drawOffset_{ { 1.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f } };
+	Transform effectOffset_{ { 1.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f } };
 	bool isTransformDirty_ = true;
 
 	// Per-instance constant buffers so multiple GameObjects can share one Model
 	// while keeping independent transforms/materials.
 	Microsoft::WRL::ComPtr<ID3D12Resource> wvpResource_;
-	Microsoft::WRL::ComPtr<ID3D12Resource> materialResource_;
 	TransformationMatrix* wvpData_ = nullptr;
-	Material* materialData_ = nullptr;
+
+	struct MaterialInstance {
+		Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+		Material* data = nullptr;
+	};
+	std::vector<MaterialInstance> materialInstances_;
+
+	// --- Hit flash state ---
+	Vector4 flashColor_ = { 1.0f, 1.0f, 1.0f, 1.0f };
+	float flashDuration_ = 0.0f;
+	float flashTimer_ = 0.0f; // counts down from flashDuration_ to 0
+	float shakeMagnitude_ = 0.0f; // max per-axis jitter offset, in world units
+
+	SphereCollider collider_{ {0.0f, 0.0f, 0.0f}, 4.0f };
+	std::unique_ptr<Model> ball_;
+	bool drawCollider_ = false;
+
 };

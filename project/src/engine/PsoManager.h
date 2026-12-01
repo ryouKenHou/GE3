@@ -81,6 +81,11 @@ public:
         return *this;
     }
 
+    PSOBuilder& SetCullFront() {
+        desc_.RasterizerState.CullMode = D3D12_CULL_MODE_FRONT;
+        return *this;
+    }
+
     Microsoft::WRL::ComPtr<ID3D12PipelineState> Build(ID3D12Device* device) {
         Microsoft::WRL::ComPtr<ID3D12PipelineState> pso;
         HRESULT hr = device->CreateGraphicsPipelineState(&desc_, IID_PPV_ARGS(&pso));
@@ -98,7 +103,9 @@ enum class PSOType {
     Opaque3D,
     Transparent3D,
     Wireframe,
-    Sprite2D,
+    Outline,
+    Toon3D,
+    Sprite2D,    
     UI,
     Particle
 };

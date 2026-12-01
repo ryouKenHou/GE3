@@ -32,6 +32,7 @@ void Model::LoadModel(const std::string& directoryPath, const std::string& filen
 
 		partsData.materialResource->Map(0, nullptr, reinterpret_cast<void**>(&partsData.materialData));
 		*partsData.materialData = { part.material.diffuseColor, 1 };
+		partsData.defaultMaterial = *partsData.materialData;
 		partsData.materialData->uvTransform = Matrix4x4::Identity();		
 
 		//load texture
@@ -152,19 +153,23 @@ void Model::UsingTemplateModel(int type) {
 }
 
 void Model::Draw() {
-	DrawInternal(modelParts_.back().materialResource->GetGPUVirtualAddress(), wvpResource->GetGPUVirtualAddress());
+	DrawWithTransform(modelParts_.back().materialResource->GetGPUVirtualAddress(), wvpResource->GetGPUVirtualAddress());
 }
 
-void Model::DrawInternal(D3D12_GPU_VIRTUAL_ADDRESS materialGPUAddress, D3D12_GPU_VIRTUAL_ADDRESS wvpGPUAddress) {
+void Model::DrawInternal(const std::vector<D3D12_GPU_VIRTUAL_ADDRESS>& materialGPUAddresses, D3D12_GPU_VIRTUAL_ADDRESS wvpGPUAddress) {
 	engineCommon_->GetCommandList()->SetGraphicsRootSignature(engineCommon_->GetRootSignature());
 	engineCommon_->GetCommandList()->SetPipelineState(engineCommon_->GetPSOManager().GetPSO(psoType_));
-	for (const auto& part : modelParts_) {
+	for (size_t i = 0; i < modelParts_.size(); ++i) {
+		const auto& part = modelParts_[i];
 		if (part.indexResource) {
 			engineCommon_->GetCommandList()->IASetIndexBuffer(&part.indexBufferView);
 		}
 		engineCommon_->GetCommandList()->IASetVertexBuffers(0, 1, &part.vertexBufferView);
 		engineCommon_->GetCommandList()->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-		engineCommon_->GetCommandList()->SetGraphicsRootConstantBufferView(0, part.materialResource->GetGPUVirtualAddress());
+		D3D12_GPU_VIRTUAL_ADDRESS materialAddress = (i < materialGPUAddresses.size())
+			? materialGPUAddresses[i]
+			: part.materialResource->GetGPUVirtualAddress();
+		engineCommon_->GetCommandList()->SetGraphicsRootConstantBufferView(0, materialAddress);
 		engineCommon_->GetCommandList()->SetGraphicsRootConstantBufferView(1, wvpGPUAddress);
 		engineCommon_->GetCommandList()->SetGraphicsRootConstantBufferView(3, engineCommon_->GetDirectionalLightResource()->GetGPUVirtualAddress());
 		engineCommon_->GetCommandList()->SetGraphicsRootDescriptorTable(2, part.textureSrvGPUHandle);

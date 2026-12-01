@@ -23,6 +23,9 @@ struct Material
 {
     float32_t4 color;
     int32_t enableLighting;
+    float effectColorIntensity;
+    float2 padding;
+    float32_t4 effectColor;
     float32_t4x4 uvTransform;
 };
 

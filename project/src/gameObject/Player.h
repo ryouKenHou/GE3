@@ -2,6 +2,7 @@
 
 #include "GameObject.h"
 #include "Bullet.h"
+#include "ParticleTrailComponent.hpp"
 
 class Player : public GameObject {
 public:
@@ -13,6 +14,8 @@ public:
 	void SetShootCooldown(float seconds) { shootCooldown_ = seconds; }
 
 	void Update(float deltaTime) override;
+	void Initialize(EngineCommon* engineCommon, Model* model) override;
+	void Draw() override;
 
 private:
 	void HandleMove(float deltaTime);
@@ -27,4 +30,6 @@ private:
 
 	// Current facing direction in the XZ plane (used for both visual rotation and bullet direction).
 	Vector3 facing_{ 0.0f, 0.0f, 1.0f };
+	bool outlineEnabled_ = true;
+	ParticleTrailComponent trail_;
 };

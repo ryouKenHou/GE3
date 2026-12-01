@@ -20,7 +20,9 @@ struct VertexData {
 struct Material {
 	Vector4 color;
 	int32_t enableLighting;
-	float padding[3]; // Padding to make the size of Material a multiple of 16 bytes
+	float effectColorIntensity;
+	float padding[2]; // Padding to make the size of Material a multiple of 16 bytes
+	Vector4 effectColor;
 	Matrix4x4 uvTransform;
 };
 
@@ -49,6 +51,18 @@ struct MeshPart {
 
 struct ModelData {
 	std::vector<MeshPart> parts;
+};
+
+struct CollidedInfo {
+	int objectID = -1; // ID of the object this one collided with
+	float collisionTime = 0.0f; // Time of collision in seconds
+};
+
+struct SphereCollider {
+	Vector3 center;
+	float radius;
+	bool isCollidable = true;
+	std::vector<CollidedInfo> collidingObjectInfos; // Information about GameObjects currently colliding with this sphere
 };
 
 inline Microsoft::WRL::ComPtr<ID3D12Resource> CreateBufferResource(ID3D12Device* device, size_t sizeInBytes) {

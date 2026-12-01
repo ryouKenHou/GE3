@@ -18,6 +18,7 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
     Transform cameraTransform{ {1.0f,1.0f,1.0f}, {0.0f,0.0f,0.0f}, {0.0f,0.0f,-5.0f} };
     debugCamera_ = std::make_unique<DebugCamera>();
     debugCamera_->Initialize(kClientWidth_, kClientHeight_, cameraTransform);
+    debugCamera_->SetLookAtEnabled(true);
 
     model_ = std::make_unique<Model>();
     model_->Initialize(engineCommon_);
@@ -30,7 +31,7 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
     a2_ = std::make_unique<Object3D>();
     a2_->Initialize(engineCommon_);
     a2_->SetModel(model_.get());
-    Transform a2Transform = { {3.f,3.f,3.f}, {-1.5f, -3.f, 0.f}, {0.f,-0.45f,0.f} };
+    Transform a2Transform = { {30.f,30.f,3.f}, {-1.571f, -3.f, 0.f}, {0.f,-0.45f,0.f} };
 	a2_->SetTransform(a2Transform);
     Material materialData2 = a2_->GetMaterialData();
     materialData2.color = { 0.05f,0.05f,0.05f,1.f };
@@ -50,11 +51,30 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
 	playerModel_->Initialize(engineCommon_);
 	playerModel_->LoadModel("resources/models/player", "al4_2_player.obj");
 
+	swordModel_ = std::make_unique<Model>();
+	swordModel_->Initialize(engineCommon_);
+	swordModel_->LoadModel("resources/models/player", "al4_2_sword.obj");
+
+	skyDomeModel_ = std::make_unique<Model>();
+    skyDomeModel_->Initialize(engineCommon_);
+    skyDomeModel_->LoadModel("resources/models/skyDome", "SkyDome.obj");
+
+    enemyModel_ = std::make_unique<Model>();
+    enemyModel_->Initialize(engineCommon_);
+    enemyModel_->LoadModel("resources/models/enemy", "enemy.obj");
+
     GameObjectManager::GetInstance().Initialize(engineCommon);
     Player* player = GameObjectManager::GetInstance().CreateGameObject<Player>("Player", playerModel_.get());
-    player->SetBulletModel(ball_.get());
+    player->SetPosition({0.f,0.7f,0.f});
+    player->SetBulletModel(swordModel_.get());
+    //player->SetShowCollider(true);
+
+    GameObject* skyDome = GameObjectManager::GetInstance().CreateGameObject<GameObject>("SkyDome", skyDomeModel_.get());
 
     lastFrameTime_ = std::chrono::steady_clock::now();
+
+    DirectionalLight* directionalLightData = engineCommon_->GetDirectionalLightData();
+    directionalLightData->direction = {1.6f, -0.7f, 0.f};
 }
 
 void GamePlayScene::Finalize() {
@@ -94,7 +114,7 @@ void GamePlayScene::Update() {
 		GameObject* player = GameObjectManager::GetInstance().Find("Player");
 		if (player) {
 			Vector3 playerPos = player->GetTransform().translation;
-			debugCamera_->SetTranslation({ playerPos.x, playerPos.y + 15.0f, playerPos.z - 15.0f });
+			debugCamera_->SetTranslation(playerPos + CameraFollowOffset_);
             debugCamera_->SetLookAtTarget(playerPos);
 		}
 	}
@@ -145,6 +165,10 @@ void GamePlayScene::Draw() {
     debugCamera_->SetIsControlEnable(isControlEnabled);
 	Vector3* cameraTranslation = debugCamera_->GetTranslation();
     ImGui::DragFloat3("camera Translation", &cameraTranslation->x, 0.1f);
+	Vector3 cameraRotation = debugCamera_->GetRotation();
+    ImGui::DragFloat3("camera Rotation", &cameraRotation.x, 0.1f);
+	debugCamera_->SetRotation(cameraRotation);
+	ImGui::DragFloat3("camera offset", &CameraFollowOffset_.x, 0.1f);
 
     ImGui::Text(" ");
     ImGui::Text("------- player -----------------");
@@ -158,6 +182,10 @@ void GamePlayScene::Draw() {
         ImGui::DragFloat3("player Rotation", &playerTransform.rotation.x, 0.1f);
         ImGui::DragFloat3("player Scale", &playerTransform.scale.x, 0.1f);
         player->SetTransform(playerTransform);
+
+        if (ImGui::Button("Play flash")) {
+            player->Flash({ 1.0f, 1.0f, 1.0f, 1.0f }, 0.5f);
+        }
     }
 
 
@@ -235,6 +263,8 @@ void GamePlayScene::Draw() {
     }
 
     ImGui::End();
+
+    GameObjectManager::GetInstance().DrawImGuiWindow();
 #endif
 
     if (showBall_) ball_->Draw();

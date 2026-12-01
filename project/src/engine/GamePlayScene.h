@@ -33,6 +33,8 @@ private:
     Transform uvTransformBall_{ {1.0f,1.0f,1.0f}, {0.0f,0.0f,0.0f}, {0.0f,0.0f,0.0f} };
     Transform uvTransformSprite_{ {1.0f,1.0f,1.0f}, {0.0f,0.0f,0.0f}, {0.0f,0.0f,0.0f} };
 
+	Vector3 CameraFollowOffset_{ 0.0f, 15.0f, -15.0f };
+
     bool showPlane_ = false;
     bool showPlane2_ = true;    
     bool showSprite_ = false;
@@ -42,6 +44,9 @@ private:
 
     std::unique_ptr<Model> model_;
 	std::unique_ptr<Model> playerModel_;
+	std::unique_ptr<Model> swordModel_;
+	std::unique_ptr<Model> skyDomeModel_;
+    std::unique_ptr<Model> enemyModel_;
     std::unique_ptr<Object3D> a_;
     std::unique_ptr<Object3D> a2_;
     std::unique_ptr<Sprite> b_;

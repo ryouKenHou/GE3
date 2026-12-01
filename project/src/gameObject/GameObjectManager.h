@@ -8,6 +8,10 @@
 
 #include "GameObject.h"
 
+#ifdef _DEBUG
+#include "../../externals/imgui/imgui/imgui.h"
+#endif
+
 class GameObjectManager {
 public:
 	static GameObjectManager& GetInstance() {
@@ -26,6 +30,7 @@ public:
 		auto gameObject = std::make_unique<T>(std::forward<Args>(args)...);
 		gameObject->Initialize(engineCommon_, model);
 		gameObject->SetName(name);
+		gameObject->SetID(nextID_++);
 
 		T* raw = gameObject.get();
 
@@ -44,6 +49,7 @@ public:
 				// this object's own transform doesn't (e.g. moving the debug camera).
 				// UpdateTransform() only recomputes the WVP buffer when isTransformDirty_
 				// is set, so force it here to keep rendering in sync with the camera.
+				gameObject->UpdateHitFlash(deltaTime);
 				gameObject->MarkTransformDirty();
 				gameObject->UpdateTransform(viewProjectionMatrix);
 			}
@@ -85,13 +91,84 @@ public:
 		return pendingIt != pendingGameObjects_.end() ? pendingIt->get() : nullptr;
 	}
 
+	GameObject* Find(int id) {
+		auto it = std::find_if(gameObjects_.begin(), gameObjects_.end(),
+			[&](const std::unique_ptr<GameObject>& go) { return go->GetID() == id; });
+		if (it != gameObjects_.end()) {
+			return it->get();
+		}
+
+		// Also check objects created this frame that haven't been merged in yet.
+		auto pendingIt = std::find_if(pendingGameObjects_.begin(), pendingGameObjects_.end(),
+			[&](const std::unique_ptr<GameObject>& go) { return go->GetID() == id; });
+		return pendingIt != pendingGameObjects_.end() ? pendingIt->get() : nullptr;
+	}
+
 	void Clear() {
 		gameObjects_.clear();
 		pendingGameObjects_.clear();
+		nextID_ = 1;
 	}
 
 	size_t GetCount() const { return gameObjects_.size() + pendingGameObjects_.size(); }
 
+	const std::vector<std::unique_ptr<GameObject>>& GetGameObjects() const { return gameObjects_; }
+
+#ifdef _DEBUG
+	void DrawImGuiWindow() {
+		ImGui::Begin("GameObject Manager");
+		ImGui::Text("Count: %zu", gameObjects_.size());
+		ImGui::Separator();
+
+		for (auto& gameObject : gameObjects_) {
+			// Unique ID per object avoids ImGui ID collisions when names repeat.
+			ImGui::PushID(gameObject.get());
+
+			std::string label = gameObject->GetName() + (gameObject->IsActive() ? "" : " (inactive)");
+			if (ImGui::TreeNode(label.c_str())) {
+				bool isActive = gameObject->IsActive();
+				if (ImGui::Checkbox("Active", &isActive)) {
+					gameObject->SetActive(isActive);
+				}
+
+				Transform transform = gameObject->GetTransform();
+				bool changed = false;
+				changed |= ImGui::DragFloat3("Position", &transform.translation.x, 0.1f);
+				changed |= ImGui::DragFloat3("Rotation", &transform.rotation.x, 0.01f);
+				changed |= ImGui::DragFloat3("Scale", &transform.scale.x, 0.01f);
+				if (changed) {
+					gameObject->SetTransform(transform);
+				}
+				ImGui::Text(" ");
+				changed = false;
+				Transform transform2 = gameObject->GetDrawOffset();
+				changed |= ImGui::DragFloat3("Position offset", &transform2.translation.x, 0.1f);
+				changed |= ImGui::DragFloat3("Rotation offset", &transform2.rotation.x, 0.01f);
+				changed |= ImGui::DragFloat3("Scale offset", &transform2.scale.x, 0.01f);
+				if (changed) {
+					gameObject->SetDrawOffset(transform2);
+				}
+				ImGui::Text(" ");
+				bool showCollider = gameObject->GetShowCollider();
+				ImGui::Checkbox("Show Collider", &showCollider);
+				gameObject->SetShowCollider(showCollider);
+				float radius = gameObject->GetCollider().radius;
+				ImGui::DragFloat("Collider Radius", &radius, 0.1f, 0.0f, 100.0f);
+				gameObject->SetColliderRadius(radius);
+
+				if (ImGui::Button("Destroy")) {
+					gameObject->Destroy();
+				}
+
+				ImGui::TreePop();
+			}
+
+			ImGui::PopID();
+		}
+
+		ImGui::End();
+	}
+#endif
 private:
 	GameObjectManager() = default;
 	GameObjectManager(const GameObjectManager&) = delete;
@@ -108,4 +185,5 @@ private:
 	std::vector<std::unique_ptr<GameObject>> gameObjects_;
 
 	std::vector<std::unique_ptr<GameObject>> pendingGameObjects_;
+	int nextID_ = 1; // unique ID assigned to each GameObject upon creation
 };
