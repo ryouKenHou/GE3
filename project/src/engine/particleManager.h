@@ -180,5 +180,5 @@ private:
 	std::unordered_map<std::string, ParticleEmitter> emitters_;
 	std::vector<ParticleField> fields_;
 
-	char saveLoadPathBuf_[256] = "resources/particles/preset.json";
+	char saveLoadPathBuf_[256] = "resources/particles/preset.ini";
 };

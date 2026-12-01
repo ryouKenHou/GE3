@@ -361,7 +361,7 @@ void ParticleManager::CreateFireEffect(const std::string& prefix, const Vector3&
 
 	// ---- Spark: small, fast, erratic embers thrown from the fire ----
 	EmitterParams sparkParams{};
-	sparkParams.type = ParticleType::Normal;
+	sparkParams.type = ParticleType::Turbulence;
 	sparkParams.spawnPosition = position;
 	sparkParams.spawnPositionJitter = { 0.1f, 0.0f, 0.1f };
 	sparkParams.velocityMin = { -1.5f, 1.5f, -1.5f };

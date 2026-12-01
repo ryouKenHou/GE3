@@ -17,6 +17,13 @@ private:
 	Matrix4x4 projectionMatrix_ = Matrix4x4::Identity();
 
 	bool isControlEnabled_ = false;
+	bool isControlRotationEnabled_ = true;
+
+	// ---------------- Look-at target ----------------
+	// When enabled, the camera's rotation is driven every Update() call to face
+	// lookAtTarget_ (e.g. the player), overriding any manual rotation input.
+	Vector3 lookAtTarget_ = { 0, 0, 0 };
+	bool lookAtEnabled_ = false;
 
 	// ---------------- Camera shake ----------------
 	float shakeTimer_ = 0.0f;
@@ -27,6 +34,12 @@ private:
 public:
 
 	void SetIsControlEnable(bool flag) { isControlEnabled_ = flag; };
+
+	// Point of interest the camera should always face while look-at mode is enabled.
+	void SetLookAtTarget(const Vector3& target) { lookAtTarget_ = target; }
+
+	void SetLookAtEnabled(bool enabled) { lookAtEnabled_ = enabled; }
+	bool IsLookAtEnabled() const { return lookAtEnabled_; }
 
 	void Initialize(int kClientWidth, int kClientHeight, Transform transform);
 
@@ -56,5 +69,17 @@ public:
 
 	Vector3* GetTranslation() {
 		return &translation_;
+	}
+
+	bool IsControlEnabled() const {
+		return isControlEnabled_;
+	}
+
+	Vector3 GetShakeOffset() const {
+		return shakeOffset_;
+	}
+
+	Vector3 GetTranslation() const {
+		return translation_;
 	}
 };

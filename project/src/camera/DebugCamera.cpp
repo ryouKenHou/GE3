@@ -32,7 +32,7 @@ void DebugCamera::Initialize(int kClientWidth, int kClientHeight, Transform came
 void DebugCamera::Update(BYTE key[256]) {
 	const float rotationSpeed = 0.02f;
 
-	if (isControlEnabled_) {
+	if (isControlRotationEnabled_) {
 		Matrix4x4 matRotDelta = Matrix4x4::Identity();
 
 		if (key[DIK_LEFT]) {
@@ -49,7 +49,8 @@ void DebugCamera::Update(BYTE key[256]) {
 		}
 
 		matRot_ = matRotDelta * matRot_;
-
+	}
+	if (isControlEnabled_) {
 		const float moveSpeed = 0.1f;
 
 		// Calculate forward, right, and up vectors based on the current rotation matrix
@@ -74,6 +75,36 @@ void DebugCamera::Update(BYTE key[256]) {
 		}
 		if (key[DIK_LSHIFT]) {
 			translation_ = translation_ - up * moveSpeed;
+		}
+	}
+
+	if (lookAtEnabled_) {
+		Vector3 forward = lookAtTarget_ - translation_;
+		if (forward.Length() > 0.0001f) {
+			forward.Normalize();
+			Vector3 worldUp{ 0.0f, 1.0f, 0.0f };
+			if (std::abs(forward.Dot(worldUp)) > 0.999f) {
+				worldUp = { 0.0f, 0.0f, 1.0f }; // avoid degenerate cross product when looking straight up/down
+			}
+			Vector3 right{
+				worldUp.y * forward.z - worldUp.z * forward.y,
+				worldUp.z * forward.x - worldUp.x * forward.z,
+				worldUp.x * forward.y - worldUp.y * forward.x
+			};
+			right.Normalize();
+			Vector3 up{
+				forward.y * right.z - forward.z * right.y,
+				forward.z * right.x - forward.x * right.z,
+				forward.x * right.y - forward.y * right.x
+			};
+
+			// Row convention matches existing code: row0=right, row1=up, row2=-forward
+			matRot_ = Matrix4x4(
+				right.x, right.y, right.z, 0.0f,
+				up.x, up.y, up.z, 0.0f,
+				-forward.x, -forward.y, -forward.z, 0.0f,
+				0.0f, 0.0f, 0.0f, 1.0f
+			);
 		}
 	}
 

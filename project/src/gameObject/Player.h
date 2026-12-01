@@ -1,0 +1,30 @@
+#pragma once
+
+#include "GameObject.h"
+#include "Bullet.h"
+
+class Player : public GameObject {
+public:
+	// bulletModel is the Model the spawned Bullets will render with.
+	void SetBulletModel(Model* bulletModel) { bulletModel_ = bulletModel; }
+
+	void SetMoveSpeed(float speed) { moveSpeed_ = speed; }
+	void SetRotationSpeed(float speed) { turnSpeed_ = speed; }
+	void SetShootCooldown(float seconds) { shootCooldown_ = seconds; }
+
+	void Update(float deltaTime) override;
+
+private:
+	void HandleMove(float deltaTime);
+	void HandleShoot(float deltaTime);
+
+	Model* bulletModel_ = nullptr;
+
+	float moveSpeed_ = 5.0f;   // units/second
+	float turnSpeed_ = 15.0f;  // radians/second (how fast the player rotates to face movement)
+	float shootCooldown_ = 1.25f;
+	float shootTimer_ = 0.0f;
+
+	// Current facing direction in the XZ plane (used for both visual rotation and bullet direction).
+	Vector3 facing_{ 0.0f, 0.0f, 1.0f };
+};

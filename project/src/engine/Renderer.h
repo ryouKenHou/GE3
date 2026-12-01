@@ -38,6 +38,12 @@
 
 class WindowManager;
 
+class RenderQueue {
+private: 
+
+};
+
+
 class Renderer {
 public:
 	static LONG WINAPI ExportDump(EXCEPTION_POINTERS* exception);
@@ -135,4 +141,6 @@ private:
 
 	TextureManager textureManager_;
 	PSOManager psoManager_;
+
+
 };

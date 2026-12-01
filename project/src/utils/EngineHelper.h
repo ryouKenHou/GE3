@@ -4,6 +4,8 @@
 #include "Matrix4x4.hpp"
 #include <d3d12.h>
 #include <wrl.h>
+#include <comdef.h>
+#include <format>
 
 struct Vector2 {
 	float x, y;
@@ -36,11 +38,17 @@ struct DirectionalLight {
 // loadobjfile related structs
 struct MaterialData {
 	std::string textureFilePath;
+	Vector4 diffuseColor = { 1.0f, 1.0f, 1.0f, 1.0f };
+};
+
+struct MeshPart {
+	std::vector<VertexData> vertices;
+	MaterialData material;
+
 };
 
 struct ModelData {
-	std::vector<VertexData> vertices;
-	MaterialData material;
+	std::vector<MeshPart> parts;
 };
 
 inline Microsoft::WRL::ComPtr<ID3D12Resource> CreateBufferResource(ID3D12Device* device, size_t sizeInBytes) {

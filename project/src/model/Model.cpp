@@ -7,40 +7,50 @@ void Model::Initialize(EngineCommon* engineCommon) {
 
 void Model::LoadModel(const std::string& directoryPath, const std::string& filename) {
 	modelData = ModelManager::GetInstance().Load(directoryPath, filename);
+	modelParts_.reserve(modelData.parts.size());
 
-	// == vertex resource for model ==
-	vertexResource = CreateBufferResource(engineCommon_->GetDevice(), sizeof(VertexData) * modelData.vertices.size());
+	for (auto& part : modelData.parts) {
+		PartsData partsData;
 
-	vertexBufferView.BufferLocation = vertexResource->GetGPUVirtualAddress();
-	vertexBufferView.SizeInBytes = UINT(sizeof(VertexData) * modelData.vertices.size());
-	vertexBufferView.StrideInBytes = sizeof(VertexData);
+		if (part.material.textureFilePath.empty()) {
+			part.material.textureFilePath = "resources/1x1White.png";
+		}
 
-	vertexResource->Map(0, nullptr, reinterpret_cast<void**>(&vertexData));
-	std::memcpy(vertexData, modelData.vertices.data(), sizeof(*vertexData) * modelData.vertices.size());
+		// == vertex resource for model ==
+		partsData.vertexResource = CreateBufferResource(engineCommon_->GetDevice(), sizeof(VertexData) * part.vertices.size());
 
-	// material resource
-	materialResource = CreateBufferResource(engineCommon_->GetDevice(), sizeof(Material));
+		partsData.vertexBufferView.BufferLocation = partsData.vertexResource->GetGPUVirtualAddress();
+		partsData.vertexBufferView.SizeInBytes = UINT(sizeof(VertexData) * part.vertices.size());
+		partsData.vertexBufferView.StrideInBytes = sizeof(VertexData);
 
-	materialResource->Map(0, nullptr, reinterpret_cast<void**>(&materialData));
-	*materialData = { {1.0f, 1.0f, 1.0f, 1.0f}, 1 };
-	materialData->uvTransform = Matrix4x4::Identity();
+		partsData.vertexResource->Map(0, nullptr, reinterpret_cast<void**>(&partsData.vertexData));
+		std::memcpy(partsData.vertexData, part.vertices.data(), sizeof(*partsData.vertexData) * part.vertices.size());
+		partsData.vertexCount = static_cast<uint32_t>(part.vertices.size());
 
+		// material resource
+		partsData.materialResource = CreateBufferResource(engineCommon_->GetDevice(), sizeof(Material));
+
+		partsData.materialResource->Map(0, nullptr, reinterpret_cast<void**>(&partsData.materialData));
+		*partsData.materialData = { part.material.diffuseColor, 1 };
+		partsData.materialData->uvTransform = Matrix4x4::Identity();		
+
+		//load texture
+		DescriptorHandle texHandle = engineCommon_->GetTextureManager().Load(
+			part.material.textureFilePath,
+			engineCommon_->GetDevice(),
+			engineCommon_->GetCommandList(),
+			engineCommon_->GetSRVAllocator()
+		);
+
+		// Store ONLY the GPU handle needed for drawing
+		partsData.textureSrvGPUHandle = texHandle.gpuHandle;
+		modelParts_.push_back(partsData);
+	}
 	// WVP resource
 	wvpResource = CreateBufferResource(engineCommon_->GetDevice(), sizeof(TransformationMatrix));
 
 	wvpResource->Map(0, nullptr, reinterpret_cast<void**>(&wvpData));
 	*wvpData = { Matrix4x4::Identity(), Matrix4x4::Identity() };
-
-	//load sencond texture for sprite
-	DescriptorHandle texHandle = engineCommon_->GetTextureManager().Load(
-		modelData.material.textureFilePath,
-		engineCommon_->GetDevice(),
-		engineCommon_->GetCommandList(),
-		engineCommon_->GetSRVAllocator()
-	);
-
-	// Store ONLY the GPU handle needed for drawing
-	textureSrvGPUHandle = texHandle.gpuHandle;
 }
 
 void Model::UsingTemplateModel(int type) {
@@ -50,26 +60,27 @@ void Model::UsingTemplateModel(int type) {
 		const uint32_t kSubdivisoin = 20;
 		const uint32_t kVertexCount = kSubdivisoin * kSubdivisoin * 4;
 		const uint32_t kIndexCount = kSubdivisoin * kSubdivisoin * 6;
+		PartsData partsData;
 
-		vertexResource = CreateBufferResource(engineCommon_->GetDevice(), sizeof(VertexData) * kVertexCount);
+		partsData.vertexResource = CreateBufferResource(engineCommon_->GetDevice(), sizeof(VertexData) * kVertexCount);
 
 		// vertex buffer view
-		vertexBufferView.BufferLocation = vertexResource->GetGPUVirtualAddress();
-		vertexBufferView.SizeInBytes = sizeof(VertexData) * kVertexCount;
-		vertexBufferView.StrideInBytes = sizeof(VertexData);
+		partsData.vertexBufferView.BufferLocation = partsData.vertexResource->GetGPUVirtualAddress();
+		partsData.vertexBufferView.SizeInBytes = sizeof(VertexData) * kVertexCount;
+		partsData.vertexBufferView.StrideInBytes = sizeof(VertexData);
 
 		// index buffer view
-		indexResource = CreateBufferResource(engineCommon_->GetDevice(), sizeof(uint32_t) * kIndexCount);
-		indexBufferView.BufferLocation = indexResource->GetGPUVirtualAddress();
-		indexBufferView.SizeInBytes = sizeof(uint32_t) * kIndexCount;
-		indexBufferView.Format = DXGI_FORMAT_R32_UINT;
+		partsData.indexResource = CreateBufferResource(engineCommon_->GetDevice(), sizeof(uint32_t) * kIndexCount);
+		partsData.indexBufferView.BufferLocation = partsData.indexResource->GetGPUVirtualAddress();
+		partsData.indexBufferView.SizeInBytes = sizeof(uint32_t) * kIndexCount;
+		partsData.indexBufferView.Format = DXGI_FORMAT_R32_UINT;
 
 		uint32_t* indexData = nullptr;
-		indexResource->Map(0, nullptr, reinterpret_cast<void**>(&indexData));
+		partsData.indexResource->Map(0, nullptr, reinterpret_cast<void**>(&indexData));
 
 		// copy vertex data
-		vertexData = nullptr;
-		vertexResource->Map(0, nullptr, reinterpret_cast<void**>(&vertexData));
+		VertexData* vertexData = nullptr;
+		partsData.vertexResource->Map(0, nullptr, reinterpret_cast<void**>(&vertexData));
 
 		const float pi = 3.14159265358979323846f;
 		const float kLonEvery = (pi * 2 / kSubdivisoin);
@@ -104,19 +115,22 @@ void Model::UsingTemplateModel(int type) {
 		}
 
 		// material resource
-		materialResource = CreateBufferResource(engineCommon_->GetDevice(), sizeof(Material));
-		materialData = nullptr;
-		materialResource->Map(0, nullptr, reinterpret_cast<void**>(&materialData));
-		*materialData = { {1.0f, 1.0f, 1.0f, 1.0f}, 1 };
-		materialData->uvTransform = Matrix4x4::Identity();
+		partsData.materialResource = CreateBufferResource(engineCommon_->GetDevice(), sizeof(Material));
+		partsData.materialData = nullptr;
+		partsData.materialResource->Map(0, nullptr, reinterpret_cast<void**>(&partsData.materialData));
+		*partsData.materialData = { {1.0f, 1.0f, 1.0f, 1.0f}, 1 };
+		partsData.materialData->uvTransform = Matrix4x4::Identity();
 
 		// WVP resource
 		wvpResource = CreateBufferResource(engineCommon_->GetDevice(), sizeof(TransformationMatrix));
 		wvpData = nullptr;
 		wvpResource->Map(0, nullptr, reinterpret_cast<void**>(&wvpData));
 		*wvpData = { Matrix4x4::Identity(), Matrix4x4::Identity() };
-
-		indexCount = kIndexCount;
+		
+		
+	
+		partsData.indexCount = kIndexCount;
+		modelParts_.push_back(partsData);
 		break;
 	}
 	default:
@@ -134,29 +148,31 @@ void Model::UsingTemplateModel(int type) {
 	psoType_ = PSOType::Opaque3D;
 
 	// Store ONLY the GPU handle needed for drawing
-	textureSrvGPUHandle = texHandle.gpuHandle;
+	modelParts_.back().textureSrvGPUHandle = texHandle.gpuHandle;
 }
 
 void Model::Draw() {
-	DrawInternal(materialResource->GetGPUVirtualAddress(), wvpResource->GetGPUVirtualAddress());
+	DrawInternal(modelParts_.back().materialResource->GetGPUVirtualAddress(), wvpResource->GetGPUVirtualAddress());
 }
 
 void Model::DrawInternal(D3D12_GPU_VIRTUAL_ADDRESS materialGPUAddress, D3D12_GPU_VIRTUAL_ADDRESS wvpGPUAddress) {
 	engineCommon_->GetCommandList()->SetGraphicsRootSignature(engineCommon_->GetRootSignature());
 	engineCommon_->GetCommandList()->SetPipelineState(engineCommon_->GetPSOManager().GetPSO(psoType_));
-	if (indexResource) {
-		engineCommon_->GetCommandList()->IASetIndexBuffer(&indexBufferView);
-	}
-	engineCommon_->GetCommandList()->IASetVertexBuffers(0, 1, &vertexBufferView);
-	engineCommon_->GetCommandList()->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-	engineCommon_->GetCommandList()->SetGraphicsRootConstantBufferView(0, materialGPUAddress);
-	engineCommon_->GetCommandList()->SetGraphicsRootConstantBufferView(1, wvpGPUAddress);
-	engineCommon_->GetCommandList()->SetGraphicsRootConstantBufferView(3, engineCommon_->GetDirectionalLightResource()->GetGPUVirtualAddress());
-	engineCommon_->GetCommandList()->SetGraphicsRootDescriptorTable(2, textureSrvGPUHandle);
-	if (indexResource) {
-		engineCommon_->GetCommandList()->DrawIndexedInstanced(indexCount, 1, 0, 0, 0);
-	}
-	else {
-		engineCommon_->GetCommandList()->DrawInstanced(UINT(modelData.vertices.size()), 1, 0, 0);
+	for (const auto& part : modelParts_) {
+		if (part.indexResource) {
+			engineCommon_->GetCommandList()->IASetIndexBuffer(&part.indexBufferView);
+		}
+		engineCommon_->GetCommandList()->IASetVertexBuffers(0, 1, &part.vertexBufferView);
+		engineCommon_->GetCommandList()->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		engineCommon_->GetCommandList()->SetGraphicsRootConstantBufferView(0, part.materialResource->GetGPUVirtualAddress());
+		engineCommon_->GetCommandList()->SetGraphicsRootConstantBufferView(1, wvpGPUAddress);
+		engineCommon_->GetCommandList()->SetGraphicsRootConstantBufferView(3, engineCommon_->GetDirectionalLightResource()->GetGPUVirtualAddress());
+		engineCommon_->GetCommandList()->SetGraphicsRootDescriptorTable(2, part.textureSrvGPUHandle);
+		if (part.indexResource) {
+			engineCommon_->GetCommandList()->DrawIndexedInstanced(part.indexCount, 1, 0, 0, 0);
+		}
+		else {
+			engineCommon_->GetCommandList()->DrawInstanced(part.vertexCount, 1, 0, 0);
+		}
 	}
 }

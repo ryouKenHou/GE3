@@ -27,9 +27,6 @@ void Renderer::Initialize(WindowManager* windowManager) {
 	HREFTYPE hr = CoInitializeEx(0, COINIT_MULTITHREADED);
 	assert(SUCCEEDED(hr));
 
-	Log::Initialize();
-	Log::LogMessage("Hello, DirectX!");
-
 	// 1. デバイスの生成
 	InitializeDevice();
 

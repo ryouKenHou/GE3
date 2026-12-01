@@ -5,6 +5,8 @@
 #include "Object3D.hpp"
 #include "Sprite.h"
 #include "particleManager.h"
+#include "GameObjectManager.h"
+#include "Player.h"
 #include <memory>
 #include <chrono>
 
@@ -25,7 +27,6 @@ private:
 
     std::unique_ptr<DebugCamera> debugCamera_;
 
-
     Transform transformball_{ {1.0f,1.0f,1.0f}, {0.0f,3.0f,0.0f}, {0.0f,0.0f,0.0f} };
     Transform transformSprite_{ {1.0f,1.0f,1.0f}, {0.0f,0.0f,0.0f}, {0.0f,0.0f,0.0f} };
 
@@ -40,6 +41,7 @@ private:
     int frameCount_ = 0;
 
     std::unique_ptr<Model> model_;
+	std::unique_ptr<Model> playerModel_;
     std::unique_ptr<Object3D> a_;
     std::unique_ptr<Object3D> a2_;
     std::unique_ptr<Sprite> b_;
@@ -47,4 +49,6 @@ private:
 
     std::chrono::steady_clock::time_point lastFrameTime_;
     float deltaTime_ = 0.0f;
+
+	bool cameraFollowPlayer_ = true;
 };

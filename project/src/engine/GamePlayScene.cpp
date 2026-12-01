@@ -7,6 +7,8 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
     sceneManager_ = sceneManager;
     spriteCommon_ = &engineCommon_->GetSpriteCommon();
 
+    
+
     kClientWidth_ = WindowManager::kClientWidth;
     kClientHeight_ = WindowManager::kClientHeight;
 
@@ -44,6 +46,14 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
 
     engineCommon_->GetParticleManager().CreateFireEffect("torch1", { 0.0f, 0.0f, 0.0f });
 
+	playerModel_ = std::make_unique<Model>();
+	playerModel_->Initialize(engineCommon_);
+	playerModel_->LoadModel("resources/models/player", "al4_2_player.obj");
+
+    GameObjectManager::GetInstance().Initialize(engineCommon);
+    Player* player = GameObjectManager::GetInstance().CreateGameObject<Player>("Player", playerModel_.get());
+    player->SetBulletModel(ball_.get());
+
     lastFrameTime_ = std::chrono::steady_clock::now();
 }
 
@@ -56,10 +66,14 @@ void GamePlayScene::Finalize() {
     ball_.reset();
     debugCamera_.reset();
     spriteCommon_ = nullptr;
+
+	GameObjectManager::GetInstance().Clear();
 }
 
 void GamePlayScene::Update() {
     engineCommon_->GetInputSystem().Update();
+
+	float deltaTime = 1.f/60.f;
 
     BYTE* keyboardState = engineCommon_->GetInputSystem().getKeyboardState();
 
@@ -76,7 +90,15 @@ void GamePlayScene::Update() {
     }
 
     debugCamera_->Update(engineCommon_->GetInputSystem().getKeyboardState());
-    debugCamera_->SetIsControlEnable(true);
+	if (cameraFollowPlayer_) {
+		GameObject* player = GameObjectManager::GetInstance().Find("Player");
+		if (player) {
+			Vector3 playerPos = player->GetTransform().translation;
+			debugCamera_->SetTranslation({ playerPos.x, playerPos.y + 15.0f, playerPos.z - 15.0f });
+            debugCamera_->SetLookAtTarget(playerPos);
+		}
+	}
+    
 
     frameCount_++;
 
@@ -101,7 +123,10 @@ void GamePlayScene::Update() {
     Matrix4x4 worldMatrixBall = Matrix4x4::MakeAffineMatrix(transformball_.scale, transformball_.rotation, transformball_.translation);
     Matrix4x4 wvpMatrixBall = worldMatrixBall * debugCamera_->getViewProjectionMatrix();
     *ball_->wvpData = { wvpMatrixBall, worldMatrixBall };
-    ball_->materialData->uvTransform = Matrix4x4::MakeAffineMatrix(uvTransformBall_.scale, uvTransformBall_.rotation, uvTransformBall_.translation);
+    //ball_->materialData_->uvTransform = Matrix4x4::MakeAffineMatrix(uvTransformBall_.scale, uvTransformBall_.rotation, uvTransformBall_.translation);
+
+    GameObjectManager::GetInstance().Update(deltaTime, debugCamera_->getViewProjectionMatrix());
+
 }
 
 void GamePlayScene::Draw() {
@@ -111,6 +136,30 @@ void GamePlayScene::Draw() {
 
 #ifdef _DEBUG
     ImGui::Begin("window");
+	bool isControlEnabled = debugCamera_->IsControlEnabled();
+    ImGui::Checkbox("camera control", &isControlEnabled);
+    ImGui::Checkbox("camera followPlayer", &cameraFollowPlayer_);
+    bool lookAtPlayer = debugCamera_->IsLookAtEnabled();
+    ImGui::Checkbox("Look At Player", &lookAtPlayer);
+    debugCamera_->SetLookAtEnabled(lookAtPlayer);
+    debugCamera_->SetIsControlEnable(isControlEnabled);
+	Vector3* cameraTranslation = debugCamera_->GetTranslation();
+    ImGui::DragFloat3("camera Translation", &cameraTranslation->x, 0.1f);
+
+    ImGui::Text(" ");
+    ImGui::Text("------- player -----------------");
+	// Display player transform and allow editing
+	GameObject* player = GameObjectManager::GetInstance().Find("Player");
+	// Display player transform and allow editing
+    if (player) {
+        // Display player transform and allow editing
+        Transform playerTransform = player->GetTransform();
+        ImGui::DragFloat3("player Transform", &playerTransform.translation.x, 0.1f);
+        ImGui::DragFloat3("player Rotation", &playerTransform.rotation.x, 0.1f);
+        ImGui::DragFloat3("player Scale", &playerTransform.scale.x, 0.1f);
+        player->SetTransform(playerTransform);
+    }
+
 
     ImGui::Text(" ");
     ImGui::Text("------- plane -----------------");
@@ -173,11 +222,11 @@ void GamePlayScene::Draw() {
     ImGui::DragFloat3("DirectionalLightDirection", &directionalLightData->direction.x, 0.1f);
     ImGui::DragFloat("DirectionalLightIntensity", &directionalLightData->intensity, 0.1f);
 
-    ImGui::Text(" 0: no lighting");
-    ImGui::Text(" 1: half lambert");
-    ImGui::Text(" 2: lambert");
-    ImGui::DragInt("EnableLighting", &ball_->materialData->enableLighting, 0.1f, 0, 2);
-    a_->SetEnableLighting(ball_->materialData->enableLighting);
+    //ImGui::Text(" 0: no lighting");
+    //ImGui::Text(" 1: half lambert");
+    //ImGui::Text(" 2: lambert");
+    //ImGui::DragInt("EnableLighting", &ball_->materialData->enableLighting, 0.1f, 0, 2);
+    //a_->SetEnableLighting(ball_->materialData->enableLighting);
 
     ImGui::Text(" ");
     ImGui::Text("------- audio -----------------");
@@ -191,6 +240,7 @@ void GamePlayScene::Draw() {
     if (showBall_) ball_->Draw();
     if (showPlane_) a_->Draw();
     if (showPlane2_) a2_->Draw();     
+    GameObjectManager::GetInstance().Draw();
 
     engineCommon_->GetParticleManager().Update(
         deltaTime_,

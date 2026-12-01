@@ -34,15 +34,33 @@ public:
 		DirectX::ScratchImage image{};
 		std::wstring filePathW = ConvertString(filePath);
 		HRESULT hr = DirectX::LoadFromWICFile(filePathW.c_str(), DirectX::WIC_FLAGS_FORCE_SRGB, nullptr, image);
-		assert(SUCCEEDED(hr));
+		//assert(SUCCEEDED(hr) && "Failed to load texture at ");
+		if (FAILED(hr)) {
+			_com_error err(hr);
+			std::wstring msg = std::format(L"\nTexture load failed: {}\nReason: {}", filePathW, err.ErrorMessage());
+			_wassert(msg.c_str(), _CRT_WIDE(__FILE__), __LINE__);
+		}
 
 		// mipmap generation
 		DirectX::ScratchImage mipImage{};
-		hr = DirectX::GenerateMipMaps(
-			image.GetImages(), image.GetImageCount(), image.GetMetadata(),
-			DirectX::TEX_FILTER_SRGB, 0, mipImage
-		);
-		assert(SUCCEEDED(hr));
+		const auto& metadata = image.GetMetadata();
+
+		if (metadata.width > 1 || metadata.height > 1) {
+			hr = DirectX::GenerateMipMaps(
+				image.GetImages(), image.GetImageCount(), metadata,
+				DirectX::TEX_FILTER_SRGB, 0, mipImage
+			);
+
+			if (FAILED(hr)) {
+				_com_error err(hr);
+				std::wstring msg = std::format(L"\nFailed to generate mipmaps for texture: {}\nReason: {}", filePathW, err.ErrorMessage());
+				_wassert(msg.c_str(), _CRT_WIDE(__FILE__), __LINE__);
+			}
+		}
+		else {
+			// 1x1 texture: no mips needed, just use the original image
+			mipImage = std::move(image);
+		}
 
 		return mipImage;
 

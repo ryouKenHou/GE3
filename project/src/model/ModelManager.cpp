@@ -1,4 +1,5 @@
 #include "ModelManager.h"
+#include "LogSystem.h"
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
@@ -17,80 +18,86 @@ const ModelData& ModelManager::Load(const std::string& directoryPath, const std:
 }
 
 ModelData ModelManager::LoadModelWithAssimp(const std::string& fullPath, const std::string& directoryPath) {
-    Assimp::Importer importer;
+	Assimp::Importer importer;
 
-    // Post-processing flags:
-    // - aiProcess_Triangulate: Converts quads & n-gons into triangles
-    // - aiProcess_FlipUVs: Flips UV texture y-coordinates (1.0 - y)
-    // - aiProcess_GenSmoothNormals: Generates normals if missing
-    // - aiProcess_CalcTangentSpace: Computes tangents/bitangents if needed
-    uint32_t flags = aiProcess_Triangulate |
-        aiProcess_FlipUVs |
-        aiProcess_GenSmoothNormals |
-        aiProcess_JoinIdenticalVertices;
+	uint32_t flags = aiProcess_Triangulate |
+		aiProcess_FlipUVs |
+		aiProcess_GenSmoothNormals |
+		aiProcess_JoinIdenticalVertices;
 
-    const aiScene* scene = importer.ReadFile(fullPath, flags);
+	const aiScene* scene = importer.ReadFile(fullPath, flags);
 
-    if (!scene || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE || !scene->mRootNode) {
-        assert(false && "Failed to load model using Assimp!");
-        return ModelData{};
-    }
+	if (!scene || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE || !scene->mRootNode) {
+		assert(false && "Failed to load model using Assimp!");
+		return ModelData{};
+	}
 
-    ModelData modelData;
+	ModelData modelData;
+	modelData.parts.reserve(scene->mNumMeshes);
 
-    // Process all meshes in the scene
-    for (unsigned int m = 0; m < scene->mNumMeshes; ++m) {
-        aiMesh* mesh = scene->mMeshes[m];
+	for (unsigned int m = 0; m < scene->mNumMeshes; ++m) {
+		aiMesh* mesh = scene->mMeshes[m];
+		MeshPart part;
 
-        // Process material texture if available
-        if (mesh->mMaterialIndex >= 0) {
-            aiMaterial* material = scene->mMaterials[mesh->mMaterialIndex];
-            aiString texturePath;
-            if (material->GetTexture(aiTextureType_DIFFUSE, 0, &texturePath) == AI_SUCCESS) {
-                modelData.material.textureFilePath = directoryPath + "/" + texturePath.C_Str();
-            }
-        }
+		// 1. read material properties for this submesh
+		if (mesh->mMaterialIndex >= 0 && mesh->mMaterialIndex < static_cast<int>(scene->mNumMaterials)) {
+			aiMaterial* material = scene->mMaterials[mesh->mMaterialIndex];
 
-        // Iterate through all faces (guaranteed to be triangles by aiProcess_Triangulate)
-        for (unsigned int f = 0; f < mesh->mNumFaces; ++f) {
-            aiFace face = mesh->mFaces[f];
+			aiString texturePath;
+			if (material->GetTexture(aiTextureType_DIFFUSE, 0, &texturePath) == AI_SUCCESS) {
+				part.material.textureFilePath = directoryPath + "/" + texturePath.C_Str();
+			}
 
-            // Extract the 3 vertices for each triangle
-            VertexData triangle[3];
-            for (unsigned int i = 0; i < face.mNumIndices; ++i) {
-                uint32_t index = face.mIndices[i];
+			aiColor3D diffuseColor(1.0f, 1.0f, 1.0f);
+			if (material->Get(AI_MATKEY_COLOR_DIFFUSE, diffuseColor) == AI_SUCCESS) {
+				float alpha = 1.0f;
+				material->Get(AI_MATKEY_OPACITY, alpha);
+				part.material.diffuseColor = { diffuseColor.r, diffuseColor.g, diffuseColor.b, alpha };
+			}
+		}
 
-                // Position
-                aiVector3D pos = mesh->mVertices[index];
-                Vector4 position = { pos.x, pos.y, pos.z, 1.0f };
+		// 2. collect vertices for this submesh
+		part.vertices.reserve(mesh->mNumFaces * 3);
+		for (unsigned int f = 0; f < mesh->mNumFaces; ++f) {
+			const aiFace& face = mesh->mFaces[f];
+			if (face.mNumIndices != 3) {
+				continue;
+			}
 
-                // Normal
-                Vector3 normal = { 0.0f, 0.0f, 0.0f };
-                if (mesh->HasNormals()) {
-                    aiVector3D norm = mesh->mNormals[index];
-                    normal = { norm.x, norm.y, norm.z };
-                }
+			VertexData triangle[3];
+			for (unsigned int i = 0; i < 3; ++i) {
+				uint32_t index = face.mIndices[i];
 
-                // UV Coordinates
-                Vector2 texcoord = { 0.0f, 0.0f };
-                if (mesh->HasTextureCoords(0)) {
-                    aiVector3D tex = mesh->mTextureCoords[0][index];
-                    texcoord = { tex.x, tex.y };
-                }
+				aiVector3D pos = mesh->mVertices[index];
+				Vector4 position = { pos.x, pos.y, pos.z, 1.0f };
 
-                // Match your coordinate system preferences (DirectX vs OpenGL conversions)
-                position.x *= -1.0f;
-                normal.x *= -1.0f;
+				Vector3 normal = { 0.0f, 0.0f, 0.0f };
+				if (mesh->HasNormals()) {
+					aiVector3D norm = mesh->mNormals[index];
+					normal = { norm.x, norm.y, norm.z };
+				}
 
-                triangle[i] = { position, texcoord, normal };
-            }
+				Vector2 texcoord = { 0.0f, 0.0f };
+				if (mesh->HasTextureCoords(0)) {
+					aiVector3D tex = mesh->mTextureCoords[0][index];
+					texcoord = { tex.x, tex.y };
+				}
 
-            // Maintain your winding order (reversing 0, 1, 2 to 2, 1, 0)
-            modelData.vertices.push_back(triangle[2]);
-            modelData.vertices.push_back(triangle[1]);
-            modelData.vertices.push_back(triangle[0]);
-        }
-    }
+				position.x *= -1.0f;
+				normal.x *= -1.0f;
 
-    return modelData;
+				triangle[i] = { position, texcoord, normal };
+			}
+
+			part.vertices.push_back(triangle[2]);
+			part.vertices.push_back(triangle[1]);
+			part.vertices.push_back(triangle[0]);
+		}
+
+		if (!part.vertices.empty()) {
+			modelData.parts.push_back(std::move(part));
+		}
+	}
+
+	return modelData;
 }

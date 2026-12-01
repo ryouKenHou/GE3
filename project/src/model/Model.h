@@ -5,23 +5,27 @@
 
 class Model {
 private:
+	struct PartsData{
+		Microsoft::WRL::ComPtr<ID3D12Resource> vertexResource;
+		D3D12_VERTEX_BUFFER_VIEW vertexBufferView{};
+		VertexData* vertexData = nullptr;
+		uint32_t vertexCount = 0;
+		
+		D3D12_GPU_DESCRIPTOR_HANDLE textureSrvGPUHandle{};		
+		
+		D3D12_INDEX_BUFFER_VIEW indexBufferView{};
+		Microsoft::WRL::ComPtr<ID3D12Resource> indexResource = nullptr;
+		uint32_t indexCount = 0;
+
+		Microsoft::WRL::ComPtr<ID3D12Resource> materialResource;
+		Material* materialData = nullptr;
+	};
 	Microsoft::WRL::ComPtr<ID3D12Resource> wvpResource;
-	Microsoft::WRL::ComPtr<ID3D12Resource> materialResource;
-	VertexData* vertexData = nullptr;
-
-	D3D12_VERTEX_BUFFER_VIEW vertexBufferView{};
-	Microsoft::WRL::ComPtr<ID3D12Resource> vertexResource;
+	
 	ModelData modelData;
+	std::vector<PartsData> modelParts_;
 
-	D3D12_GPU_DESCRIPTOR_HANDLE textureSrvGPUHandle{};
-
-	Microsoft::WRL::ComPtr<ID3D12Resource> indexResource = nullptr;
-
-	EngineCommon* engineCommon_ = nullptr;
-
-	D3D12_INDEX_BUFFER_VIEW indexBufferView{};
-
-	uint32_t indexCount = 0;
+	EngineCommon* engineCommon_ = nullptr;	
 
 	PSOType psoType_ = PSOType::Transparent3D;
 
@@ -31,7 +35,7 @@ private:
 
 public:
 	TransformationMatrix* wvpData = nullptr;
-	Material* materialData = nullptr;
+	Material* materialData_ = nullptr;
 
 	void Initialize(EngineCommon* engineCommon);
 	void LoadModel(const std::string& directoryPath, const std::string& filename);
@@ -46,11 +50,11 @@ public:
 		DrawInternal(materialGPUAddress, wvpGPUAddress);
 	}
 
-	D3D12_GPU_DESCRIPTOR_HANDLE GetTextureSRVHandle() const { return textureSrvGPUHandle; }
+	D3D12_GPU_DESCRIPTOR_HANDLE GetTextureSRVHandle() const { return modelParts_.back().textureSrvGPUHandle; }
 
 	void SetEnableLighting(bool enable) {
-		if (materialData) {
-			materialData->enableLighting = enable ? 1 : 0;
+		if (materialData_) {
+			materialData_->enableLighting = enable ? 1 : 0;
 		}
 	}
 
@@ -61,6 +65,10 @@ public:
 			engineCommon_->GetCommandList(),
 			engineCommon_->GetSRVAllocator()
 		);
-		textureSrvGPUHandle = texHandle.gpuHandle;
+		modelParts_.back().textureSrvGPUHandle = texHandle.gpuHandle;
+	}
+
+	const Material& GetMaterial() const {
+		return *materialData_;
 	}
 };
