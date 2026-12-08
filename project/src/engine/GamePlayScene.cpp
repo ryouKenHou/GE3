@@ -102,6 +102,11 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
     DirectionalLight* directionalLightData = engineCommon_->GetDirectionalLightData();
     directionalLightData->direction = {1.6f, -0.7f, 0.f};
 
+    backGroundModel_ = std::make_unique<Model>();
+    backGroundModel_->Initialize(engineCommon_);
+    backGroundModel_->LoadModel("resources/models/Background", "al4_2_BG.obj");
+	GameObject* background = GameObjectManager::GetInstance().CreateGameObject<GameObject>("Background", backGroundModel_.get());
+	background->SetTransform({ {0.6f,0.6f,0.6f}, {0.0f,0.0f,0.0f}, {0.0f,-0.8f,0.0f} });
     
 }
 

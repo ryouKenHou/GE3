@@ -9,6 +9,26 @@
 
 struct Vector2 {
 	float x, y;
+
+	float Length() {
+		return sqrt(x * x + y * y);
+	}
+
+	Vector2 Normalized() {
+		float len = Length();
+		if (len > 0.0f) {
+			return { x / len, y / len };
+		}
+		return { 0.0f, 0.0f };
+	}
+
+	Vector2 operator+(const Vector2& other) const {
+		return { x + other.x, y + other.y };
+	}
+
+	Vector2 operator*(float scalar) const {
+		return { x * scalar, y * scalar };
+	}
 };
 
 struct VertexData {

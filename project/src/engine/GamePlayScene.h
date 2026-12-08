@@ -37,7 +37,7 @@ private:
 	Vector3 CameraFollowOffset_{ 0.0f, 15.0f, -15.0f };
 
     bool showPlane_ = false;
-    bool showPlane2_ = true;    
+    bool showPlane2_ = false;    
     bool showSprite_ = false;
     bool showBall_ = false;
 
@@ -48,6 +48,7 @@ private:
 	std::unique_ptr<Model> swordModel_;
 	std::unique_ptr<Model> skyDomeModel_;
     std::unique_ptr<Model> enemyModel_;
+	std::unique_ptr<Model> backGroundModel_;
     std::unique_ptr<Object3D> a_;
     std::unique_ptr<Object3D> a2_;
     std::unique_ptr<Sprite> b_;

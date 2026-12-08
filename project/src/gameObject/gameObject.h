@@ -144,7 +144,7 @@ public:
 	void SetWorldMatrix(const Matrix4x4& matrix) { worldMatrix_ = matrix; }
 	void SetParent(GameObject* parent);
 
-	void HandleVelocity(float deltaTime) {
+	virtual void HandleVelocity(float deltaTime) {
 		transform_.translation = transform_.translation + velocity_ * deltaTime;
 		isTransformDirty_ = true;
 	}

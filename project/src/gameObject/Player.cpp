@@ -48,7 +48,7 @@ void Player::TakeDamage(float amount) {
 
 void Player::HandlePlayerModelAnimation(float deltaTime) {
 	animationTimer_ += deltaTime;
-	transform_.translation.y = 0.7f + 0.2f * std::sin(animationTimer_ * 3.0f);
+	effectOffset_.translation.y = 0.7f + 0.2f * std::sin(animationTimer_ * 3.0f);
 
 	if (moveDir_.Length() > 0.0001f) {
 		animationTargetRotationX_ = animationRotationMax_;
@@ -120,23 +120,29 @@ void Player::HandleMove(float deltaTime) {
 
 void Player::HandleShoot(float deltaTime) {
 	shootTimer_ -= deltaTime;
-
 	InputSystem& input = GetEngineCommon()->GetInputSystem();
-	if (shootTimer_ <= 0.0f && (input.IsKeyHeld(DIK_SPACE) || input.IsGamePadButtonHeld(XINPUT_GAMEPAD_A)) && bulletModel_ != nullptr) {
-		shootTimer_ = shootCooldown_;
+	if (orbitVisuals_.empty()) {
+		regenTimer_ -= deltaTime;
+		if (regenTimer_ <= 0.f) {
+			regenTimer_ = regenCooldown_;
+			AddOrbitingBullet();
+		}
 
-		constexpr float kSpawnOffset = 1.0f; // spawn slightly in front of the player
-		Vector3 spawnPos = GetPosition() + facing_ * kSpawnOffset;
-		float rotationY = std::atan2(facing_.x, facing_.z);
+		//constexpr float kSpawnOffset = 1.0f; // spawn slightly in front of the player
+		//Vector3 spawnPos = GetPosition() + facing_ * kSpawnOffset;
+		//float rotationY = std::atan2(facing_.x, facing_.z);
 
-		Bullet* bullet = GameObjectManager::GetInstance().CreateGameObject<Bullet>("Bullet", bulletModel_);
-		bullet->Setup(spawnPos, facing_, rotationY);
-		bullet->SetVisible(true);
+		//Bullet* bullet = GameObjectManager::GetInstance().CreateGameObject<Bullet>("Bullet", bulletModel_);
+		//bullet->Setup(spawnPos, facing_, rotationY);
+		//bullet->SetVisible(true);
 		//bullet->SetShowCollider(true);
+	}
 
-		// Consume one orbiting spare bullet (if any) and fire an extra shot from its
-		// current position, outward along the direction it was orbiting toward.
-		if (!orbitVisuals_.empty()) {
+	// Consume one orbiting spare bullet (if any) and fire an extra shot from its
+	// current position, outward along the direction it was orbiting toward.
+	if (shootTimer_ <= 0.f) {
+		if (!orbitVisuals_.empty() && (input.IsKeyHeld(DIK_SPACE) || input.IsGamePadButtonHeld(XINPUT_GAMEPAD_A)) && bulletModel_ != nullptr) {
+			shootTimer_ = shootCooldown_;
 			OrbitVisual consumed = orbitVisuals_.back();
 			orbitVisuals_.pop_back();
 
@@ -145,7 +151,8 @@ void Player::HandleShoot(float deltaTime) {
 			Vector3 outwardDir = orbitPos - GetPosition();
 			if (outwardDir.Length() > 0.0001f) {
 				outwardDir = outwardDir.Normalized();
-			} else {
+			}
+			else {
 				outwardDir = facing_;
 			}
 			float extraRotationY = std::atan2(outwardDir.x, outwardDir.z);
@@ -158,9 +165,10 @@ void Player::HandleShoot(float deltaTime) {
 			RespaceOrbitingBullets();
 		}
 	}
+
 }
 
-void Player::Draw(){
+void Player::Draw() {
 	if (!isActive_ || isDestroyed_ || model_ == nullptr) {
 		return;
 	}

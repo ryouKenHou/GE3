@@ -27,6 +27,14 @@ public:
 	void Initialize(EngineCommon* engineCommon, Model* model) override;
 	void Draw() override;
 
+	 void HandleVelocity(float deltaTime) override {
+		Vector3 newPosition = transform_.translation + velocity_ * deltaTime;
+		if (Vector2(newPosition.x, newPosition.z).Length() <= 40.0f) {
+			transform_.translation = newPosition;
+	 }
+		isTransformDirty_ = true;
+	}
+
 private:
 	void HandleMove(float deltaTime);
 	void HandleShoot(float deltaTime);
@@ -38,8 +46,10 @@ private:
 
 	float moveSpeed_ = 5.0f;   // units/second
 	float turnSpeed_ = 15.0f;  // radians/second (how fast the player rotates to face movement)
-	float shootCooldown_ = 1.25f;
+	float shootCooldown_ = 0.15f;
 	float shootTimer_ = 0.0f;
+	float regenTimer_ = 0.0f;
+	float regenCooldown_ = 1.2f; // seconds between health regeneration ticks
 
 	// Current facing direction in the XZ plane (used for both visual rotation and bullet direction).
 	Vector3 facing_{ 0.0f, 0.0f, 1.0f };
