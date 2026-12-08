@@ -28,6 +28,8 @@ void EnemyBullet::Setup(const Vector3& position, const Vector3& direction, float
 	trailParams.emitRate = 80.0f;
 	trailParams.colorVariance = 0.3f;
 
+	model_->SetTexture("resources/1x1White.png");
+
 	// Unique name per bullet instance -- use "this" pointer to avoid collisions.
 	trail_.Attach(GetEngineCommon(), "bullet_trail_" + std::to_string(reinterpret_cast<uintptr_t>(this)), trailParams, 128);
 }

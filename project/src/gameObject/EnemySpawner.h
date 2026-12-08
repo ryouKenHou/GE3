@@ -64,8 +64,7 @@ private:
 
 		Enemy* enemy = GameObjectManager::GetInstance().CreateGameObject<Enemy>("Enemy", enemyModel_);
 		enemy->SetEnemyType(type);
-		enemy->SetTargetScale({ 0.6f+ bonusHealth/80.0f, 0.6f + bonusHealth / 80.0f, 0.6f + bonusHealth / 80.0f });
-		enemy->SetColliderRadius(0.6f + bonusHealth / 80.0f);
+		enemy->SetTargetScale({ 0.6f, 0.6f , 0.6f  });
 		enemy->SetPosition(spawnPos);
 		enemy->SetItemModel(itemModel_);
 		enemy->SetVisible(true);
@@ -74,11 +73,15 @@ private:
 		case EnemyType::Running:
 			enemy->SetMoveSpeed(kBaseMoveSpeed * 1.5f);
 			enemy->SetHealth(kBaseHealth + bonusHealth);
+			enemy->SetTargetScale({ 0.6f + bonusHealth / 80.0f, 0.6f + bonusHealth / 80.0f, 0.6f + bonusHealth / 80.0f });
+			enemy->SetColliderRadius(0.6f + bonusHealth / 80.0f);
 			break;
 		case EnemyType::Shooting:
 			enemy->SetMoveSpeed(kBaseMoveSpeed * 0.2f);
 			enemy->SetHealth(kBaseHealth + bonusHealth);
 			enemy->SetBulletModel(bulletModel_);
+			enemy->SetTargetScale({ 0.6f + bonusHealth / 80.0f, 0.6f + bonusHealth / 80.0f, 0.6f + bonusHealth / 80.0f });
+			enemy->SetColliderRadius(0.6f + bonusHealth / 80.0f);
 			break;
 		default:
 			enemy->SetMoveSpeed(kBaseMoveSpeed);

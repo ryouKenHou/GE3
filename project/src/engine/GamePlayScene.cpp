@@ -169,7 +169,8 @@ void GamePlayScene::Update() {
     engineCommon_->GetInputSystem().Update();
 
 	float deltaTime = 1.f/60.f;
-	timer_ += deltaTime;
+
+	if(!gameOver_)timer_ += deltaTime;
 	if (timer_>1.f && int(timer_) % 2 == 0) {
         timer_ = 0;
 		score_++;

@@ -4,6 +4,6 @@
 #include <memory>
 
 std::unique_ptr<BaseScene> CG2Framework::CreateInitialScene() {
-    //return std::make_unique<TitleScene>();
-    return std::make_unique<GamePlayScene>();
+    return std::make_unique<TitleScene>();
+   // return std::make_unique<GamePlayScene>();
 }

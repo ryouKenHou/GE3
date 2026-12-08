@@ -68,7 +68,7 @@ private:
 	float deathDuration_ = 0.5f;
 
 	Model* itemModel_ = nullptr;
-	float itemDropChance_ = 0.7f;
+	float itemDropChance_ = 1.0f;
 
 	// --- Shooting enemy type ---
 	Model* bulletModel_ = nullptr;
