@@ -178,6 +178,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="src\gameObject\gameObject.h" />
     <ClCompile Include="src\gameObject\Enemy.cpp" />
     <ClCompile Include="src\gameObject\GameObjectManager.cpp" />
+    <ClCompile Include="src\gameObject\Item.cpp" />
     <ClCompile Include="src\gameObject\Player.cpp" />
     <ClCompile Include="src\gameObject\GameObject.cpp" />
     <ClCompile Include="src\model\ModelManager.cpp" />
@@ -210,6 +211,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="src\engine\TitleScene.h" />
     <ClInclude Include="src\gameObject\Bullet.h" />
     <ClInclude Include="src\gameObject\GameObjectManager.h" />
+    <ClInclude Include="src\gameObject\Item.h" />
     <ClInclude Include="src\gameObject\ParticleTrailComponent.hpp" />
     <ClInclude Include="src\gameObject\Player.h" />
     <ClInclude Include="src\model\Object3D.hpp" />
@@ -263,11 +265,6 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Vertex</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Development|x64'">Vertex</ShaderType>
-      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Development|x64'">true</ExcludedFromBuild>
-      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
-      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
-    </FxCompile>
-    <FxCompile Include="shader\Particle.hlsli">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Development|x64'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>

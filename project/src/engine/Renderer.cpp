@@ -410,12 +410,12 @@ void Renderer::CreateSwapChain() {
 
 // 各種ディスクリプタヒープの生成
 void Renderer::CreateDescriptorHeaps() {
-	rtvAllocator_.Initialize(device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 2, false);
+	rtvAllocator_.Initialize(device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 4, false);
 	srvAllocator_.Initialize(device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 128, true);
-	dsvAllocator_.Initialize(device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 1, false);
+	dsvAllocator_.Initialize(device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 2, false);
 
-	descriptorSizeSRV = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 	descriptorSizeRTV = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+	descriptorSizeSRV = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);	
 	descriptorSizeDSV = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
 }
 

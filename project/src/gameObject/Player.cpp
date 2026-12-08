@@ -25,9 +25,12 @@ void Player::Initialize(EngineCommon* engineCommon, Model* model) {
 }
 
 void Player::Update(float deltaTime) {
+	GameObject::Update(deltaTime);
+	HandlePlayerModelAnimation(deltaTime);
 	HandleMove(deltaTime);
 	HandleShoot(deltaTime);
 	trail_.SyncPosition(GetPosition());
+	UpdateOrbitingBullets(deltaTime);
 }
 
 void Player::TakeDamage(float amount) {
@@ -43,10 +46,44 @@ void Player::TakeDamage(float amount) {
 	}
 }
 
+void Player::HandlePlayerModelAnimation(float deltaTime) {
+	animationTimer_ += deltaTime;
+	transform_.translation.y = 0.7f + 0.2f * std::sin(animationTimer_ * 3.0f);
+
+	if (moveDir_.Length() > 0.0001f) {
+		animationTargetRotationX_ = animationRotationMax_;
+	}
+	else {
+		animationTargetRotationX_ = 0.0f;
+	}
+
+	// Smoothly interpolate the current rotation toward the target rotation.
+	float rotationDiff = animationTargetRotationX_ - transform_.rotation.x;
+	float maxStep = animationRotationSpeed_ * deltaTime;
+	if (std::abs(rotationDiff) <= maxStep) {
+		transform_.rotation.x = animationTargetRotationX_;
+	}
+	else {
+		transform_.rotation.x += (rotationDiff > 0.0f ? maxStep : -maxStep);
+	}
+
+}
+
 void Player::HandleMove(float deltaTime) {
 	InputSystem& input = GetEngineCommon()->GetInputSystem();
 
+	velocity_ = velocity_ * 0.6f;
+	if (velocity_.Length() < 0.0001f) {
+		velocity_ = { 0.0f, 0.0f, 0.0f };
+	}
+
 	Vector3 moveDir{ 0.0f, 0.0f, 0.0f };
+	float x, y;
+	if (input.GamePadConnected()) {
+		input.GamePadLeftStick(x, y);
+		moveDir.x = x;
+		moveDir.z = y;
+	}
 
 	if (input.IsKeyHeld(DIK_W)) { moveDir.z += 1.0f; }
 	if (input.IsKeyHeld(DIK_S)) { moveDir.z -= 1.0f; }
@@ -54,13 +91,15 @@ void Player::HandleMove(float deltaTime) {
 	if (input.IsKeyHeld(DIK_A)) { moveDir.x -= 1.0f; }
 
 	if (moveDir.Length() <= 0.0001f) {
+		moveDir_ = moveDir;
 		return; // no input: keep current position/facing
 	}
 
 	moveDir.Normalize();
+	moveDir_ = moveDir;
 
 	// Move
-	SetPosition(GetPosition() + moveDir * (moveSpeed_ * deltaTime));
+	velocity_ = moveDir * moveSpeed_;
 
 	// Turn to face the movement direction (smoothly rotate current facing toward moveDir).
 	float targetYaw = std::atan2(moveDir.x, moveDir.z);
@@ -83,7 +122,7 @@ void Player::HandleShoot(float deltaTime) {
 	shootTimer_ -= deltaTime;
 
 	InputSystem& input = GetEngineCommon()->GetInputSystem();
-	if (shootTimer_ <= 0.0f && input.IsKeyHeld(DIK_SPACE) && bulletModel_ != nullptr) {
+	if (shootTimer_ <= 0.0f && (input.IsKeyHeld(DIK_SPACE) || input.IsGamePadButtonHeld(XINPUT_GAMEPAD_A)) && bulletModel_ != nullptr) {
 		shootTimer_ = shootCooldown_;
 
 		constexpr float kSpawnOffset = 1.0f; // spawn slightly in front of the player
@@ -92,8 +131,32 @@ void Player::HandleShoot(float deltaTime) {
 
 		Bullet* bullet = GameObjectManager::GetInstance().CreateGameObject<Bullet>("Bullet", bulletModel_);
 		bullet->Setup(spawnPos, facing_, rotationY);
-		bullet->setIsVisible(true);
+		bullet->SetVisible(true);
 		//bullet->SetShowCollider(true);
+
+		// Consume one orbiting spare bullet (if any) and fire an extra shot from its
+		// current position, outward along the direction it was orbiting toward.
+		if (!orbitVisuals_.empty()) {
+			OrbitVisual consumed = orbitVisuals_.back();
+			orbitVisuals_.pop_back();
+
+			Vector3 orbitPos = consumed.object->GetPosition();
+			orbitPos.y = GetPosition().y; // keep the bullet on the same Y plane as the player
+			Vector3 outwardDir = orbitPos - GetPosition();
+			if (outwardDir.Length() > 0.0001f) {
+				outwardDir = outwardDir.Normalized();
+			} else {
+				outwardDir = facing_;
+			}
+			float extraRotationY = std::atan2(outwardDir.x, outwardDir.z);
+
+			Bullet* extraBullet = GameObjectManager::GetInstance().CreateGameObject<Bullet>("Bullet", bulletModel_);
+			extraBullet->Setup(orbitPos, outwardDir, extraRotationY);
+			extraBullet->SetVisible(true);
+
+			consumed.object->Destroy();
+			RespaceOrbitingBullets();
+		}
 	}
 }
 
@@ -122,4 +185,45 @@ void Player::Draw(){
 		ball_->SetPSOType(PSOType::Wireframe);
 		ball_->Draw();
 	}
+}
+
+bool Player::AddOrbitingBullet() {
+	if (static_cast<int>(orbitVisuals_.size()) >= kMaxOrbitingBullets || bulletModel_ == nullptr) {
+		return false;
+	}
+
+	GameObject* visual = GameObjectManager::GetInstance().CreateGameObject<GameObject>("OrbitBullet", bulletModel_);
+	visual->SetScale({ 0.4f, 0.4f, 0.4f });
+	visual->SetVisible(true);
+
+	orbitVisuals_.push_back({ visual, 0.0f });
+	RespaceOrbitingBullets();
+	return true;
+}
+
+void Player::RespaceOrbitingBullets() {
+	constexpr float kPi = 3.14159265358979323846f;
+	size_t count = orbitVisuals_.size();
+	for (size_t i = 0; i < count; ++i) {
+		orbitVisuals_[i].angleOffset = (2.0f * kPi * static_cast<float>(i)) / static_cast<float>(count);
+	}
+}
+
+void Player::UpdateOrbitingBullets(float deltaTime) {
+	if (orbitVisuals_.empty()) {
+		return;
+	}
+
+	orbitAngle_ += orbitSpeed_ * deltaTime;
+
+	Vector3 center = GetPosition();
+	for (auto& orbit : orbitVisuals_) {
+		float angle = orbitAngle_ + orbit.angleOffset;
+		Vector3 offset{ std::sin(angle) * orbitRadius_, 0.5f, std::cos(angle) * orbitRadius_ };
+		orbit.object->SetPosition(center + offset);
+		orbit.object->SetRotation({ orbit.object->GetRotation().x, angle, orbit.object->GetRotation().z });
+		orbit.object->SetScale({ 0.4f, 0.4f, 0.4f });
+	}
+
+	orbitVisuals_.back().object->SetScale({ 0.6f, 0.6f, 0.6f }); // last orbiting bullet is slightly larger
 }

@@ -8,6 +8,8 @@
 #include "../../externals/DirectXTex/d3dx12.h"
 #include "ConvertString.hpp"
 #include "EngineHelper.h"
+#include <assert.h>
+
 
 
 struct TextureData {
@@ -35,11 +37,13 @@ public:
 		std::wstring filePathW = ConvertString(filePath);
 		HRESULT hr = DirectX::LoadFromWICFile(filePathW.c_str(), DirectX::WIC_FLAGS_FORCE_SRGB, nullptr, image);
 		//assert(SUCCEEDED(hr) && "Failed to load texture at ");
+#ifndef NDEBUG
 		if (FAILED(hr)) {
 			_com_error err(hr);
 			std::wstring msg = std::format(L"\nTexture load failed: {}\nReason: {}", filePathW, err.ErrorMessage());
 			_wassert(msg.c_str(), _CRT_WIDE(__FILE__), __LINE__);
 		}
+#endif
 
 		// mipmap generation
 		DirectX::ScratchImage mipImage{};
@@ -51,11 +55,13 @@ public:
 				DirectX::TEX_FILTER_SRGB, 0, mipImage
 			);
 
+#ifndef NDEBUG
 			if (FAILED(hr)) {
 				_com_error err(hr);
 				std::wstring msg = std::format(L"\nFailed to generate mipmaps for texture: {}\nReason: {}", filePathW, err.ErrorMessage());
 				_wassert(msg.c_str(), _CRT_WIDE(__FILE__), __LINE__);
 			}
+#endif
 		}
 		else {
 			// 1x1 texture: no mips needed, just use the original image

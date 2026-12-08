@@ -1,4 +1,4 @@
-#include "Particle.hlsli"
+#include "Object3d.hlsli"
 
 ConstantBuffer<Material> gMaterial : register(b0);
 ConstantBuffer<DirectionalLight> gDirectionalLight : register(b1);
@@ -11,12 +11,12 @@ struct PixelShaderOuput
     float32_t4 color : SV_TARGET0;
 };
 
-PixelShaderOuput main(VertexShaderOutput input)
+PixelShaderOuput main(ParticleVertexShaderOutput input)
 {
     float4 transformedUV = mul(float32_t4(input.texcoord, 0.0f, 1.0f), gMaterial.uvTransform);
     float32_t4 textureColor = gTexture.Sample(gSampler, transformedUV.xy);
     
-    if (textureColor.a == 0.0f)
+   if (textureColor.a == 0.0f)
     {
         discard;
     }

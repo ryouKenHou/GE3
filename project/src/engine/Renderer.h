@@ -119,8 +119,11 @@ private:
 	uint32_t descriptorSizeSRV;
 	uint32_t descriptorSizeRTV;
 	uint32_t descriptorSizeDSV;
+
+
 	D3D12_CPU_DESCRIPTOR_HANDLE rtvHandles[2];
 	Microsoft::WRL::ComPtr<ID3D12Resource> swapChainTargets[2];
+
 
 	D3D12_RESOURCE_BARRIER barrier;
 

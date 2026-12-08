@@ -120,6 +120,9 @@
     <ClCompile Include="src\gameObject\Enemy.cpp">
       <Filter>來源檔案</Filter>
     </ClCompile>
+    <ClCompile Include="src\gameObject\Item.cpp">
+      <Filter>來源檔案</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Text Include=".editorconfig" />
@@ -224,13 +227,15 @@
     <ClInclude Include="src\gameObject\EnemySpawner.h">
       <Filter>標頭檔</Filter>
     </ClInclude>
+    <ClInclude Include="src\gameObject\Item.h">
+      <Filter>標頭檔</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <FxCompile Include="shader\Object3d.VS.hlsl" />
     <FxCompile Include="shader\Object3d.PS.hlsl" />
     <FxCompile Include="shader\Particle.PS.hlsl" />
     <FxCompile Include="shader\Particle.VS.hlsl" />
-    <FxCompile Include="shader\Particle.hlsli" />
     <FxCompile Include="shader\Toon3d.PS.hlsl" />
     <FxCompile Include="shader\OutlineEffect.VS.hlsl" />
     <FxCompile Include="shader\OutlineEffect.PS.hlsl" />

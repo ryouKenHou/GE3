@@ -1,8 +1,10 @@
 #include "Enemy.h"
 #include "GameObjectManager.h"
 #include "Player.h"
+#include "Item.h"
 #include <cmath>
 #include <algorithm>
+#include <cstdlib>
 
 void Enemy::Initialize(EngineCommon* engineCommon, Model* model) {
 	GameObject::Initialize(engineCommon, model);
@@ -15,6 +17,19 @@ void Enemy::Initialize(EngineCommon* engineCommon, Model* model) {
 }
 
 void Enemy::Update(float deltaTime) {
+	GameObject::Update(deltaTime);
+	if (isDying_) {
+		deathTimer_ += deltaTime;
+		float t = std::clamp(deathTimer_ / deathDuration_, 0.0f, 1.0f);
+		Vector3 scale = targetScale_ * (1.0f - t);
+		SetScale(scale);
+
+		if (deathTimer_ >= deathDuration_) {
+			Destroy();
+		}
+		return;
+	}
+
 	if (IsSpawning()) {
 		spawnTimer_ += deltaTime;
 		float t = std::clamp(spawnTimer_ / spawnDuration_, 0.0f, 1.0f);
@@ -61,7 +76,7 @@ void Enemy::Update(float deltaTime) {
 }
 
 void Enemy::TakeDamage(float amount) {
-	if (IsDead()) {
+	if (IsDead() || isDying_) {
 		return;
 	}
 
@@ -70,7 +85,23 @@ void Enemy::TakeDamage(float amount) {
 
 	if (health_ <= 0.0f) {
 		health_ = 0.0f;
-		Destroy();
+		StartDying();
+	}
+}
+
+void Enemy::StartDying() {
+	isDying_ = true;
+	deathTimer_ = 0.0f;
+
+	if (ParticleEmitter* burst = GetEngineCommon()->GetParticleManager().GetEmitter("enemy_death_burst")) {
+		burst->Emit(GetPosition(), 40);
+	}
+
+	float roll = static_cast<float>(std::rand()) / RAND_MAX;
+	if (roll < itemDropChance_ && itemModel_ != nullptr) {
+		Item* item = GameObjectManager::GetInstance().CreateGameObject<Item>("Item", itemModel_);
+		item->SetPosition(GetPosition());
+		item->SetVisible(true);
 	}
 }
 
@@ -88,6 +119,7 @@ void Enemy::Draw() {
 	if (outlineEnabled_) {
 		model_->SetPSOType(PSOType::Outline);
 		model_->DrawWithTransform(materialAddresses, wvpResource_->GetGPUVirtualAddress());
+
 		model_->SetPSOType(PSOType::Toon3D);
 	}
 

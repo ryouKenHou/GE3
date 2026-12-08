@@ -9,6 +9,7 @@
 class EnemySpawner {
 public:
 	void Initialize(Model* enemyModel) { enemyModel_ = enemyModel; }
+	void SetItemModel(Model* itemModel) { itemModel_ = itemModel; }
 
 	void SetSpawnInterval(float seconds) { spawnInterval_ = seconds; }
 	void SetSpawnRange(float minDistance, float maxDistance) {
@@ -44,10 +45,12 @@ private:
 		Enemy* enemy = GameObjectManager::GetInstance().CreateGameObject<Enemy>("Enemy", enemyModel_);
 		enemy->SetTargetScale({ 0.6f, 0.6f, 0.6f });
 		enemy->SetPosition(spawnPos);
-		enemy->setIsVisible(true);
+		enemy->SetItemModel(itemModel_);
+		enemy->SetVisible(true);
 	}
 
 	Model* enemyModel_ = nullptr;
+	Model* itemModel_ = nullptr;
 	float spawnInterval_ = 2.0f;
 	float spawnTimer_ = 0.0f;
 	float minDistance_ = 8.0f;

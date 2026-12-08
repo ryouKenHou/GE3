@@ -74,12 +74,14 @@ public:
 	}
 
 	void UpdateTransforms(Matrix4x4 CameraViewProjectionMatrix) {
-		if (isTransformDirty_) {
+
+		/*if (isTransformDirty_)*/ {
 			Matrix4x4 worldMatrix = Matrix4x4::MakeAffineMatrix(transform_.scale, transform_.rotation, transform_.translation);
 			Matrix4x4 wvpMatrix = worldMatrix * CameraViewProjectionMatrix;
 			*wvpData = { wvpMatrix, worldMatrix };
 			isTransformDirty_ = false;
 		}
+
 		
 		if (isMaterialDirty_) {
 			materialData->uvTransform = Matrix4x4::MakeAffineMatrix(uvTransform_.scale, uvTransform_.rotation, uvTransform_.translation);

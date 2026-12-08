@@ -37,15 +37,32 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
     materialData2.color = { 0.05f,0.05f,0.05f,1.f };
     a2_->SetMaterialData(materialData2);
 
-    b_ = std::make_unique<Sprite>();
-    b_->Initialize(engineCommon_, spriteCommon_);
-    b_->SetTexture("resources/monsterBall.png");
+    
 
     ball_ = std::make_unique<Model>();
     ball_->Initialize(engineCommon_);
     ball_->UsingTemplateModel(1);
 
     engineCommon_->GetParticleManager().CreateFireEffect("torch1", { 0.0f, 0.0f, 0.0f });
+
+    // One-shot burst emitter reused for every enemy death (continuousEmit=false; Emit() fires particles manually).
+    {
+        EmitterParams burstParams;
+        burstParams.type = ParticleType::Turbulence;
+        burstParams.continuousEmit = false;
+        burstParams.colorStart = { 0.2f, 0.5f, 1.0f, 1.0f };
+        burstParams.colorEnd = { 0.1f, 0.2f,1.0f, 0.0f };
+        burstParams.velocityMin = { -3.0f, 1.0f, -3.0f };
+        burstParams.velocityMax = { 3.0f, 4.0f, 3.0f };
+        burstParams.lifeTimeMin = 0.3f;
+        burstParams.lifeTimeMax = 0.6f;
+        burstParams.scaleStartMin = 0.35f;
+        burstParams.scaleStartMax = 0.5f;
+        burstParams.scaleEndMin = 0.0f;
+        burstParams.scaleEndMax = 0.0f;
+        engineCommon_->GetParticleManager().CreateEmitter("enemy_death_burst", 256, burstParams);
+    }
+
 
 	playerModel_ = std::make_unique<Model>();
 	playerModel_->Initialize(engineCommon_);
@@ -63,7 +80,12 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
     enemyModel_->Initialize(engineCommon_);
     enemyModel_->LoadModel("resources/models/enemy", "enemy.obj");
 
+    b_ = std::make_unique<Sprite>();
+    b_->Initialize(engineCommon_, spriteCommon_);
+    b_->SetTexture("resources/circle.png");
+
     enemySpawner_.Initialize(enemyModel_.get());
+    enemySpawner_.SetItemModel(swordModel_.get());
     enemySpawner_.SetSpawnInterval(2.0f);
     enemySpawner_.SetSpawnRange(8.0f, 15.0f);
 
@@ -79,6 +101,8 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
 
     DirectionalLight* directionalLightData = engineCommon_->GetDirectionalLightData();
     directionalLightData->direction = {1.6f, -0.7f, 0.f};
+
+    
 }
 
 void GamePlayScene::Finalize() {
@@ -133,7 +157,8 @@ void GamePlayScene::Update() {
     // plane
 	a_->UpdateTransforms(debugCamera_->getViewProjectionMatrix());
 
-    // plane2
+    // plane2    
+    
 	a2_->UpdateTransforms(debugCamera_->getViewProjectionMatrix());
 
     // sprite

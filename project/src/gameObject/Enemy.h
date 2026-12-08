@@ -14,24 +14,40 @@ public:
 	void SetHealth(float health) { health_ = maxHealth_ = health; }
 	void SetTargetScale(const Vector3& scale) { targetScale_ = scale; }
 
+	// Model used for the item dropped on death (injected by EnemySpawner).
+	void SetItemModel(Model* itemModel) { itemModel_ = itemModel; }
+	void SetItemDropChance(float chance) { itemDropChance_ = chance; }
+
 	void TakeDamage(float amount);
 	float GetHealth() const { return health_; }
 	bool IsDead() const { return health_ <= 0.0f; }
 
 	bool IsSpawning() const { return spawnTimer_ < spawnDuration_; }
+	bool IsDying() const { return isDying_; }
 
 private:
+	void StartDying();
+
 	float moveSpeed_ = 2.0f;
 	float turnSpeed_ = 8.0f;
 	float contactDamage_ = 10.0f;
 
-	float health_ = 30.0f;
-	float maxHealth_ = 30.0f;
+	float health_ = 20.0f;
+	float maxHealth_ = 20.0f;
 
 	// --- Spawn animation ---
 	float spawnTimer_ = 0.0f;
 	float spawnDuration_ = 0.5f;
 	Vector3 targetScale_{ 0.6f, 0.6f, 0.6f };
 
+	// --- Death animation ---
+	bool isDying_ = false;
+	float deathTimer_ = 0.0f;
+	float deathDuration_ = 0.5f;
+
+	Model* itemModel_ = nullptr;
+	float itemDropChance_ = 0.5f;
+
 	bool outlineEnabled_ = true;
 };
+

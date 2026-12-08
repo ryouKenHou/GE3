@@ -1,11 +1,11 @@
-#include "Particle.hlsli"
+#include "Object3d.hlsli"
 
 StructuredBuffer<TransformationMatrix> gTransformationMatrix : register(t0);
 StructuredBuffer<float32_t4> gParticleColor : register(t1);
 
-VertexShaderOutput main(VertexShaderInput input)
+ParticleVertexShaderOutput main(ParticleVertexShaderInput input)
 {
-    VertexShaderOutput output;
+    ParticleVertexShaderOutput output;
 
     TransformationMatrix transform = gTransformationMatrix[input.instanceId];
 

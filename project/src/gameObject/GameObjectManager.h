@@ -9,6 +9,8 @@
 #include "GameObject.h"
 #include "Bullet.h"
 #include "Enemy.h"
+#include "Item.h"
+#include "Player.h"
 
 #ifdef _DEBUG
 #include "../../externals/imgui/imgui/imgui.h"
@@ -58,6 +60,7 @@ public:
 		}
 
 		ProcessBulletEnemyCollisions();
+		ProcessItemPickups();
 		RemoveDestroyed();
 
 		// Merge in any GameObjects created during this update pass (e.g. bullets
@@ -65,7 +68,7 @@ public:
 		// gameObjects_ while it is being iterated above.
 		if (!pendingGameObjects_.empty()) {
 			for (auto& gameObject : pendingGameObjects_) {
-				gameObject->setIsVisible(true);
+				gameObject->SetVisible(true);
 				gameObject->UpdateTransform(viewProjectionMatrix);
 			}
 			gameObjects_.insert(gameObjects_.end(),
@@ -186,6 +189,38 @@ private:
 			gameObjects_.end());
 	}
 
+	// Player picks up Items on contact; grants an orbiting spare bullet (up to the player's cap).
+	void ProcessItemPickups() {
+		Player* player = nullptr;
+		for (auto& gameObject : gameObjects_) {
+			if (gameObject->GetName() == "Player" && !gameObject->IsDestroyed()) {
+				player = dynamic_cast<Player*>(gameObject.get());
+				break;
+			}
+		}
+		if (player == nullptr) {
+			return;
+		}
+
+		for (auto& itemObj : gameObjects_) {
+			if (itemObj->IsDestroyed() || !itemObj->IsActive()) {
+				continue;
+			}
+			Item* item = dynamic_cast<Item*>(itemObj.get());
+			if (item == nullptr) {
+				continue;
+			}
+
+			float distance = (item->GetPosition() - player->GetPosition()).Length();
+			float contactDistance = item->GetCollider().radius + player->GetCollider().radius;
+			if (distance <= contactDistance) {
+				if (player->AddOrbitingBullet()) {
+					item->Destroy();
+				}
+			}
+		}
+	}
+
 	// One bullet can pierce multiple enemies but cannot hit the same enemy twice.
 	void ProcessBulletEnemyCollisions() {
 		for (auto& bulletObj : gameObjects_) {
@@ -202,7 +237,7 @@ private:
 					continue;
 				}
 				Enemy* enemy = dynamic_cast<Enemy*>(enemyObj.get());
-				if (enemy == nullptr || enemy->IsSpawning() || enemy->IsDead()) {
+				if (enemy == nullptr || enemy->IsSpawning() || enemy->IsDead() || enemy->IsDying()) {
 					continue;
 				}
 				if (bullet->HasHit(enemy->GetID())) {

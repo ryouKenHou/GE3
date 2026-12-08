@@ -1,5 +1,8 @@
 #include "InputSystem.h"
 #include <assert.h>
+#include <algorithm>
+
+#pragma comment(lib, "xinput.lib")
 
 InputSystem::InputSystem() {
 	directInput = nullptr;
@@ -49,6 +52,7 @@ void InputSystem::Initialize(HINSTANCE hInstance, HWND hwnd) {
 	hr = mouse->SetCooperativeLevel(hwnd, DISCL_FOREGROUND | DISCL_NONEXCLUSIVE);
 	assert(SUCCEEDED(hr));
 	mouse->Acquire();
+
 }
 
 void InputSystem::Update() {
@@ -78,6 +82,12 @@ void InputSystem::Update() {
 			mousePosition = p;
 		}
 	}
+
+	// Update gamepad state
+	prevGamepadState_ = gamepadState_;
+	ZeroMemory(&gamepadState_, sizeof(XINPUT_STATE));
+	DWORD result = XInputGetState(gamepadIndex_, &gamepadState_);
+	gamepadConnected_ = (result == ERROR_SUCCESS);
 }
 
 bool InputSystem::IsKeyTriggered(int key) {
@@ -102,4 +112,53 @@ bool InputSystem::IsMouseButtonReleased(int button) {
 
 bool InputSystem::IsMouseButtonHeld(int button) {
 	return mouseState.rgbButtons[button] & 0x80;
+}
+
+bool InputSystem::IsGamePadButtonPressed(int button) const {
+	if (!gamepadConnected_) return false;
+	bool now = (gamepadState_.Gamepad.wButtons & button) != 0;
+	bool prev = (prevGamepadState_.Gamepad.wButtons & button) != 0;
+	return now && !prev;
+}
+
+bool InputSystem::IsGamePadButtonReleased(int button) const {
+	if (!gamepadConnected_) return false;
+	bool now = (gamepadState_.Gamepad.wButtons & button) != 0;
+	bool prev = (prevGamepadState_.Gamepad.wButtons & button) != 0;
+	return !now && prev;
+}
+
+bool InputSystem::IsGamePadButtonHeld(int button) const {
+	if (!gamepadConnected_) return false;
+	return (gamepadState_.Gamepad.wButtons & button) != 0;
+}
+
+namespace {
+	// Normalize a raw stick axis to [-1, 1], applying a deadzone.
+	float NormalizeStickAxis(SHORT raw, SHORT deadzone) {
+		if (raw > -deadzone && raw < deadzone) return 0.0f;
+		float normalized = static_cast<float>(raw) / 32767.0f;
+		return std::clamp(normalized, -1.0f, 1.0f);
+	}
+}
+
+bool InputSystem::GamePadLeftStick(float& x, float& y) const {
+	if (!gamepadConnected_) { x = y = 0.0f; return false; }
+	x = NormalizeStickAxis(gamepadState_.Gamepad.sThumbLX, XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE);
+	y = NormalizeStickAxis(gamepadState_.Gamepad.sThumbLY, XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE);
+	return true;
+}
+
+bool InputSystem::GamePadRightStick(float& x, float& y) const {
+	if (!gamepadConnected_) { x = y = 0.0f; return false; }
+	x = NormalizeStickAxis(gamepadState_.Gamepad.sThumbRX, XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE);
+	y = NormalizeStickAxis(gamepadState_.Gamepad.sThumbRY, XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE);
+	return true;
+}
+
+void InputSystem::SetVibration(float leftMotor, float rightMotor) {
+	XINPUT_VIBRATION vibration{};
+	vibration.wLeftMotorSpeed = static_cast<WORD>(leftMotor * 65535);
+	vibration.wRightMotorSpeed = static_cast<WORD>(rightMotor * 65535);
+	XInputSetState(gamepadIndex_, &vibration);
 }

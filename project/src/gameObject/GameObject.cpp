@@ -35,27 +35,127 @@ void GameObject::Initialize(EngineCommon* engineCommon, Model* model) {
 	ball_->UsingTemplateModel(1);
 }
 
+void GameObject::SetParent(GameObject* parent) {
+    if (parent_ == parent) {
+        return;
+    }
+
+    if (parent_) {
+        auto& oldSiblings = parent_->children_;
+        oldSiblings.erase(
+            std::remove(oldSiblings.begin(), oldSiblings.end(), this),
+            oldSiblings.end()
+        );
+    }
+
+    parent_ = parent;
+
+    if (parent_) {
+        parent_->children_.push_back(this);
+
+        const Transform& parentTransform = parent_->GetTransform();
+        constexpr float kEpsilon = 1e-6f;
+
+        Transform localTransform;
+        localTransform.translation = transform_.translation - parentTransform.translation;
+        localTransform.rotation = transform_.rotation - parentTransform.rotation;
+        localTransform.scale = {
+            std::abs(parentTransform.scale.x) > kEpsilon ? transform_.scale.x / parentTransform.scale.x : transform_.scale.x,
+            std::abs(parentTransform.scale.y) > kEpsilon ? transform_.scale.y / parentTransform.scale.y : transform_.scale.y,
+            std::abs(parentTransform.scale.z) > kEpsilon ? transform_.scale.z / parentTransform.scale.z : transform_.scale.z
+        };
+
+        transform_ = localTransform;
+        isTransformDirty_ = true;
+    }
+}
+
+void GameObject::MarkSubtreeTransformDirty() {
+	isTransformDirty_ = true;
+	for (auto* child : children_) {
+		if (child) {
+			child->MarkSubtreeTransformDirty();
+		}
+	}
+}
+
+void GameObject::Destroy() {
+	if (isDestroyed_) {
+		return;
+	}
+	isDestroyed_ = true;
+
+	for (auto* child : children_) {
+		if (!child) continue;
+
+		if (parent_) {
+			parent_->children_.push_back(child);
+			child->parent_ = parent_;
+		}
+		else {
+			child->parent_ = nullptr;
+		}
+	}
+	children_.clear();
+
+	if (parent_) {
+		auto& siblings = parent_->children_;
+		siblings.erase(
+			std::remove(siblings.begin(), siblings.end(), this),
+			siblings.end()
+		);
+		parent_ = nullptr;
+	}
+}
+
 void GameObject::UpdateTransform(const Matrix4x4& viewProjectionMatrix) {
+
 	if (!isTransformDirty_) {
 		return;
 	}
 
-	Transform drawTransform = transform_;
-	Matrix4x4 worldMatrix = Matrix4x4::MakeAffineMatrix(drawTransform.scale, drawTransform.rotation, drawTransform.translation);	
-	Matrix4x4 effectOffsetMatrix = Matrix4x4::MakeAffineMatrix(effectOffset_.scale, effectOffset_.rotation, effectOffset_.translation);
-	Matrix4x4 drawOffsetMatrix = Matrix4x4::MakeAffineMatrix(drawOffset_.scale, drawOffset_.rotation, drawOffset_.translation);
-	Matrix4x4 wvpMatrix = drawOffsetMatrix* effectOffsetMatrix * worldMatrix * viewProjectionMatrix;
-	*wvpData_ = { wvpMatrix, worldMatrix };
+	Matrix4x4 localMatrix = Matrix4x4::MakeAffineMatrix(
+		transform_.scale, transform_.rotation, transform_.translation);
+	Matrix4x4 effectOffsetMatrix = Matrix4x4::MakeAffineMatrix(
+		effectOffset_.scale, effectOffset_.rotation, effectOffset_.translation);
+	Matrix4x4 drawOffsetMatrix = Matrix4x4::MakeAffineMatrix(
+		drawOffset_.scale, drawOffset_.rotation, drawOffset_.translation);
 
+	// 若有父節點，先套用父節點的世界矩陣
+	Matrix4x4 combinedWorldMatrix = parent_
+		? (parent_->GetWorldMatrix() * drawOffsetMatrix * effectOffsetMatrix * localMatrix)
+		: (drawOffsetMatrix * effectOffsetMatrix * localMatrix);
+
+	Matrix4x4 wvpMatrix = combinedWorldMatrix * viewProjectionMatrix;
+
+	if (wvpData_) {
+		*wvpData_ = { wvpMatrix, combinedWorldMatrix };
+	}
+	SetWorldMatrix(combinedWorldMatrix);
 	isTransformDirty_ = false;
 
-	Matrix4x4 worldMatrixBall = Matrix4x4::MakeAffineMatrix({collider_.radius, collider_.radius, collider_.radius}, { 0.f,0.f,0.f }, transform_.translation);
-	Matrix4x4 wvpMatrixBall = worldMatrixBall * viewProjectionMatrix;
-	*ball_->wvpData = { wvpMatrixBall, worldMatrixBall };
+	// 通知子節點其父節點世界矩陣已更新
+	for (auto* child : children_) {
+		if (child) {
+			child->MarkSubtreeTransformDirty();
+		}
+	}
+
+	// Collider debug 球體（若 collider_ 有中心點偏移，可加上中心點）
+	if (ball_ && ball_->wvpData) {
+		Vector3 colliderCenter = combinedWorldMatrix.TransformPoint(combinedWorldMatrix, collider_.center); // 若無 TransformPoint 可先用 worldMatrixBall
+		Matrix4x4 worldMatrixBall = Matrix4x4::MakeAffineMatrix(
+			{ collider_.radius, collider_.radius, collider_.radius },
+			{ 0.0f, 0.0f, 0.0f },
+			colliderCenter
+		);
+		Matrix4x4 wvpMatrixBall = worldMatrixBall * viewProjectionMatrix;
+		*ball_->wvpData = { wvpMatrixBall, worldMatrixBall };
+	}
 }
 
 void GameObject::Draw() {
-	if (!isActive_ || isDestroyed_ || model_ == nullptr) {
+	if (!isActive_ || isDestroyed_ || !isVisible_ || model_ == nullptr) {
 		return;
 	}
 
@@ -113,6 +213,7 @@ void GameObject::UpdateHitFlash(float deltaTime) {
 	if (flashTimer_ <= 0.0f) {
 		// Flash fully ended: make sure we don't leave a stray offset/intensity applied.
 		effectOffset_.translation = { 0.0f, 0.0f, 0.0f };
+		shakeMagnitude_ = 0.0f;
 		isTransformDirty_ = true;
 
 		for (auto& instance : materialInstances_) {

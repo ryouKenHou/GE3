@@ -5,12 +5,19 @@
 
 class GameObject {
 public:
+	GameObject() = default;
 	virtual ~GameObject() = default;
+	GameObject(const GameObject&) = delete;
+	GameObject& operator=(const GameObject&) = delete;
+
+	void SetVisible(bool isVisible) { isVisible_ = isVisible; }
 
 	virtual void Initialize(EngineCommon* engineCommon, Model* model);
 
 	// Behavior hook: override in derived classes (Player, Bullet, ...) for per-frame logic.
-	virtual void Update(float deltaTime) {}
+	virtual void Update(float deltaTime) {
+		HandleVelocity(deltaTime);
+	}
 
 	// Recomputes the WVP constant buffer only if the transform changed. Called by GameObjectManager
 	// after Update(), once the camera's view-projection matrix for this frame is known.
@@ -20,7 +27,7 @@ public:
 
 	// --- Lifecycle ---
 	bool IsDestroyed() const { return isDestroyed_; }
-	void Destroy() { isDestroyed_ = true; }
+	void Destroy();
 
 	bool IsActive() const { return isActive_; }
 	void SetActive(bool active) { isActive_ = active; }
@@ -92,10 +99,6 @@ public:
 		}
 	}
 
-	void setIsVisible(bool isVisible) {
-		isVisible_ = isVisible;
-	}
-
 	bool IsVisible() const { return isVisible_; }
 
 	void  SetDrawOffset(const Transform& offset) {
@@ -137,8 +140,19 @@ public:
 	int GetID() const { return id_; }
 	void  SetID(int id) { id_ = id; }
 
+	Matrix4x4 GetWorldMatrix() const { return worldMatrix_; }
+	void SetWorldMatrix(const Matrix4x4& matrix) { worldMatrix_ = matrix; }
+	void SetParent(GameObject* parent);
+
+	void HandleVelocity(float deltaTime) {
+		transform_.translation = transform_.translation + velocity_ * deltaTime;
+		isTransformDirty_ = true;
+	}
+
+
 protected:
 	EngineCommon* GetEngineCommon() const { return engineCommon_; }
+	void MarkSubtreeTransformDirty();
 
 	EngineCommon* engineCommon_ = nullptr;
 	Model* model_ = nullptr; // non-owning: mesh/texture can be shared across instances
@@ -153,6 +167,8 @@ protected:
 	Transform drawOffset_{ { 1.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f } };
 	Transform effectOffset_{ { 1.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f } };
 	bool isTransformDirty_ = true;
+
+	Vector3 velocity_ = { 0.0f, 0.0f, 0.0f };
 
 	// Per-instance constant buffers so multiple GameObjects can share one Model
 	// while keeping independent transforms/materials.
@@ -174,5 +190,9 @@ protected:
 	SphereCollider collider_{ {0.0f, 0.0f, 0.0f}, 4.0f };
 	std::unique_ptr<Model> ball_;
 	bool drawCollider_ = false;
+
+	GameObject* parent_ = nullptr;
+	std::vector <GameObject*> children_;
+	Matrix4x4 worldMatrix_ = Matrix4x4::Identity();
 
 };

@@ -3,6 +3,7 @@
 #include "GameObject.h"
 #include "Bullet.h"
 #include "ParticleTrailComponent.hpp"
+#include <vector>
 
 class Player : public GameObject {
 public:
@@ -17,6 +18,11 @@ public:
 	float GetHealth() const { return health_; }
 	bool IsDead() const { return health_ <= 0.0f; }
 
+	// --- Orbiting spare bullets (collected from Items) ---
+	bool AddOrbitingBullet();
+	int GetOrbitingBulletCount() const { return static_cast<int>(orbitVisuals_.size()); }
+	static constexpr int kMaxOrbitingBullets = 3;
+
 	void Update(float deltaTime) override;
 	void Initialize(EngineCommon* engineCommon, Model* model) override;
 	void Draw() override;
@@ -24,6 +30,9 @@ public:
 private:
 	void HandleMove(float deltaTime);
 	void HandleShoot(float deltaTime);
+	void UpdateOrbitingBullets(float deltaTime);
+	void RespaceOrbitingBullets();
+	void HandlePlayerModelAnimation(float deltaTime);
 
 	Model* bulletModel_ = nullptr;
 
@@ -38,4 +47,21 @@ private:
 	ParticleTrailComponent trail_;
 
 	float health_ = 100.0f;
+
+	// --- Orbiting spare bullets ---
+	struct OrbitVisual {
+		GameObject* object = nullptr;
+		float angleOffset = 0.0f; // radians, relative to orbitAngle_
+	};
+	std::vector<OrbitVisual> orbitVisuals_;
+	float orbitAngle_ = 0.0f;      // current base rotation angle, radians
+	float orbitSpeed_ = 2.0f;      // radians/second
+	float orbitRadius_ = 0.8f;
+
+	// --- Player model animation ---
+	float animationTimer_ = 0.0f;
+	float animationTargetRotationX_ = 0.0f; // target rotation angle for the player model, radians
+	float animationRotationMax_ = 0.2f;
+	float animationRotationSpeed_ = 1.0f; // radians/second
+	Vector3 moveDir_{ 0.0f, 0.0f, 0.0f };
 };
