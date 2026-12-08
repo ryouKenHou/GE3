@@ -2,6 +2,12 @@
 
 #include "GameObject.h"
 
+enum class EnemyType {
+	Normal,
+	Running,
+	Shooting,
+};
+
 class Enemy : public GameObject {
 public:
 	void Initialize(EngineCommon* engineCommon, Model* model) override;
@@ -14,9 +20,16 @@ public:
 	void SetHealth(float health) { health_ = maxHealth_ = health; }
 	void SetTargetScale(const Vector3& scale) { targetScale_ = scale; }
 
+	// Determines move speed multiplier, tint color, and special behavior (e.g. shooting).
+	void SetEnemyType(EnemyType type) { enemyType_ = type; }
+	EnemyType GetEnemyType() const { return enemyType_; }
+
 	// Model used for the item dropped on death (injected by EnemySpawner).
 	void SetItemModel(Model* itemModel) { itemModel_ = itemModel; }
 	void SetItemDropChance(float chance) { itemDropChance_ = chance; }
+
+	// Model used for bullets fired by the Shooting enemy type (injected by EnemySpawner).
+	void SetBulletModel(Model* bulletModel) { bulletModel_ = bulletModel; }
 
 	void TakeDamage(float amount);
 	float GetHealth() const { return health_; }
@@ -33,10 +46,13 @@ public:
 
 private:
 	void StartDying();
+	void HandleShooting(float deltaTime, const Vector3& playerPosition);
+
+	EnemyType enemyType_ = EnemyType::Normal;
 
 	float moveSpeed_ = 2.0f;
 	float turnSpeed_ = 8.0f;
-	float contactDamage_ = 10.0f;
+	float contactDamage_ = 1.0f;
 
 	float health_ = 20.0f;
 	float maxHealth_ = 20.0f;
@@ -52,7 +68,16 @@ private:
 	float deathDuration_ = 0.5f;
 
 	Model* itemModel_ = nullptr;
-	float itemDropChance_ = 0.5f;
+	float itemDropChance_ = 0.7f;
+
+	// --- Shooting enemy type ---
+	Model* bulletModel_ = nullptr;
+	float shootTimer_ = 0.0f;
+	float shootInterval_ = 3.0f;
+	float bulletSpeed_ = 6.0f;
+	float bulletDamage_ = 1.0f;
+	static constexpr int kShotBulletCount = 3;
+	static constexpr float kShotSpreadAngle = 0.35f; // radians between adjacent bullets
 
 	bool outlineEnabled_ = true;
 };

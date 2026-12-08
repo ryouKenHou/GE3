@@ -9,6 +9,7 @@
 #include "GameObject.h"
 #include "Bullet.h"
 #include "Enemy.h"
+#include "EnemyBullet.h"
 #include "Item.h"
 #include "Player.h"
 
@@ -61,6 +62,7 @@ public:
 
 		ProcessBulletEnemyCollisions();
 		ProcessItemPickups();
+		ProcessEnemyBulletPlayerCollisions();
 		RemoveDestroyed();
 
 		// Merge in any GameObjects created during this update pass (e.g. bullets
@@ -293,6 +295,37 @@ private:
 					enemy->Push(enemy2);
 				}
 
+			}
+		}
+	}
+
+	// EnemyBullets (fired by Shooting-type enemies) damage the Player on contact.
+	void ProcessEnemyBulletPlayerCollisions() {
+		Player* player = nullptr;
+		for (auto& gameObject : gameObjects_) {
+			if (gameObject->GetName() == "Player" && !gameObject->IsDestroyed()) {
+				player = dynamic_cast<Player*>(gameObject.get());
+				break;
+			}
+		}
+		if (player == nullptr) {
+			return;
+		}
+
+		for (auto& bulletObj : gameObjects_) {
+			if (bulletObj->IsDestroyed() || !bulletObj->IsActive()) {
+				continue;
+			}
+			EnemyBullet* bullet = dynamic_cast<EnemyBullet*>(bulletObj.get());
+			if (bullet == nullptr) {
+				continue;
+			}
+
+			float distance = (bullet->GetPosition() - player->GetPosition()).Length();
+			float contactDistance = bullet->GetCollider().radius + player->GetCollider().radius;
+			if (distance <= contactDistance) {
+				player->TakeDamage(bullet->GetDamage());
+				bullet->Destroy();
 			}
 		}
 	}

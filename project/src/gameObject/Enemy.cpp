@@ -2,6 +2,7 @@
 #include "GameObjectManager.h"
 #include "Player.h"
 #include "Item.h"
+#include "EnemyBullet.h"
 #include <cmath>
 #include <algorithm>
 #include <cstdlib>
@@ -14,12 +15,36 @@ void Enemy::Initialize(EngineCommon* engineCommon, Model* model) {
 	spawnTimer_ = 0.0f;
 	// Start tiny and grow into targetScale_ over spawnDuration_ seconds.
 	SetScale({ 0.01f, 0.01f, 0.01f });
+
+	// Permanent tint applied via the hit-flash "effect color" channel, matching
+	// how the model's effect color is already used for the on-hit flash.
+	switch (enemyType_) {
+	case EnemyType::Running:
+		SetEffectColor({ 1.0f, 0.95f, 0.1f, 1.0f }, 1.0f); // yellow
+		break;
+	case EnemyType::Shooting:
+		SetEffectColor({ 1.0f, 0.1f, 0.1f, 1.0f }, 1.0f); // red
+		break;
+	default:
+		break;
+	}
 }
 
 void Enemy::Update(float deltaTime) {
 	GameObject::Update(deltaTime);
 
 	velocity_ = velocity_ * 0.9f; // damping
+
+	switch (enemyType_) {
+	case EnemyType::Running:
+		SetEffectColor({ 1.0f, 0.95f, 0.1f, 1.0f }, 1.0f); // yellow
+		break;
+	case EnemyType::Shooting:
+		SetEffectColor({ 1.0f, 0.1f, 0.1f, 1.0f }, 1.0f); // red
+		break;
+	default:
+		break;
+	}
 
 	if (isDying_) {
 		deathTimer_ += deltaTime;
@@ -44,6 +69,10 @@ void Enemy::Update(float deltaTime) {
 	GameObject* playerObject = GameObjectManager::GetInstance().Find("Player");
 	if (playerObject == nullptr) {
 		return;
+	}
+
+	if (enemyType_ == EnemyType::Shooting) {
+		HandleShooting(deltaTime, playerObject->GetPosition());
 	}
 
 	Vector3 toPlayer = playerObject->GetPosition() - GetPosition();
@@ -90,6 +119,36 @@ void Enemy::TakeDamage(float amount) {
 		health_ = 0.0f;
 		StartDying();
 		engineCommon_->PlayAudio("dead");
+	}
+}
+
+void Enemy::HandleShooting(float deltaTime, const Vector3& playerPosition) {
+	if (bulletModel_ == nullptr) {
+		return;
+	}
+
+	shootTimer_ += deltaTime;
+	if (shootTimer_ < shootInterval_) {
+		return;
+	}
+	shootTimer_ = 0.0f;
+
+	Vector3 toPlayer = playerPosition - GetPosition();
+	if (toPlayer.Length() <= 0.0001f) {
+		return;
+	}
+	Vector3 baseDir = toPlayer.Normalized();
+	float baseAngle = std::atan2(baseDir.x, baseDir.z);
+
+	// Fire kShotBulletCount bullets in a spread/fan pattern centered on the player.
+	float startAngle = baseAngle - kShotSpreadAngle * (static_cast<float>(kShotBulletCount - 1) * 0.5f);
+	for (int i = 0; i < kShotBulletCount; ++i) {
+		float angle = startAngle + kShotSpreadAngle * static_cast<float>(i);
+		Vector3 dir{ std::sin(angle), 0.0f, std::cos(angle) };
+
+		EnemyBullet* bullet = GameObjectManager::GetInstance().CreateGameObject<EnemyBullet>("EnemyBullet", bulletModel_);
+		bullet->Setup(GetPosition(), dir, bulletSpeed_, 4.0f, bulletDamage_);
+		bullet->SetVisible(true);
 	}
 }
 

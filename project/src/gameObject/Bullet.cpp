@@ -14,18 +14,20 @@ void Bullet::Setup(const Vector3& position, const Vector3& direction, float rota
 	SetDrawOffsetTranslation({ 0.0f, -0.70f, 0.0f });
 
 	EmitterParams trailParams;
+	trailParams.spawnPositionJitter = { 0.15f, 0.15f, 0.15f };
 	trailParams.colorStart = { 0.4f, 0.8f, 1.0f, 1.0f };
-	trailParams.colorEnd = { 0.4f, 0.8f, 1.0f, 0.0f };
-	trailParams.velocityMin = { -0.1f, 0.05f, -0.1f };
-	trailParams.velocityMax = { 0.1f, 0.2f, 0.1f };
-	trailParams.lifeTimeMin = 0.15f;
-	trailParams.lifeTimeMax = 0.3f;
+	trailParams.colorEnd = { 0.8f, 0.8f, 1.0f, 0.0f };
+	trailParams.velocityMin = { -0.1f, 0.15f, -0.1f };
+	trailParams.velocityMax = { 0.1f, 0.25f, 0.1f };
+	trailParams.lifeTimeMin = 0.35f;
+	trailParams.lifeTimeMax = 0.7f;
 	trailParams.scaleStartMin = 0.05f;
-	trailParams.scaleStartMax = 0.1f;
-	trailParams.emitRate = 40.0f;
+	trailParams.scaleStartMax = 0.35f;
+	trailParams.emitRate = 80.0f;
+	trailParams.colorVariance = 0.3f;
 
 	// Unique name per bullet instance -- use "this" pointer to avoid collisions.
-	trail_.Attach(GetEngineCommon(), "bullet_trail_" + std::to_string(reinterpret_cast<uintptr_t>(this)), trailParams, 64);
+	trail_.Attach(GetEngineCommon(), "bullet_trail_" + std::to_string(reinterpret_cast<uintptr_t>(this)), trailParams, 128);
 }
 
 void Bullet::Update(float deltaTime) {

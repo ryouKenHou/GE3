@@ -123,6 +123,9 @@
     <ClCompile Include="src\gameObject\Item.cpp">
       <Filter>來源檔案</Filter>
     </ClCompile>
+    <ClCompile Include="src\gameObject\EnemyBullet.cpp">
+      <Filter>來源檔案</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Text Include=".editorconfig" />
@@ -228,6 +231,9 @@
       <Filter>標頭檔</Filter>
     </ClInclude>
     <ClInclude Include="src\gameObject\Item.h">
+      <Filter>標頭檔</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gameObject\EnemyBullet.h">
       <Filter>標頭檔</Filter>
     </ClInclude>
   </ItemGroup>

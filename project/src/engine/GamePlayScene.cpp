@@ -89,6 +89,11 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
     enemySpawner_.SetSpawnInterval(2.0f);
     enemySpawner_.SetSpawnRange(8.0f, 15.0f);
 
+    enemyBulletModel_ = std::make_unique<Model>();
+    enemyBulletModel_->Initialize(engineCommon_);
+    enemyBulletModel_->UsingTemplateModel(1);
+    enemySpawner_.SetBulletModel(enemyBulletModel_.get());
+
     GameObjectManager::GetInstance().Initialize(engineCommon);
     player_ = GameObjectManager::GetInstance().CreateGameObject<Player>("Player", playerModel_.get());
     player_->SetPosition({0.f,0.7f,0.f});
@@ -261,6 +266,9 @@ void GamePlayScene::Update() {
             digits[i] = remaining % 10;
             remaining /= 10;
         }
+
+		countdownDigitUvTransforms_.translation.x = static_cast<float>(player_->GetHealth()) * 0.1f;
+
 
         // Horizontal distance (in screen pixels, matching transformScoreSprite_'s
         // space) between each digit. Tune this if digits overlap or have gaps.

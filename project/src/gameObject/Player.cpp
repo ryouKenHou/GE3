@@ -39,6 +39,8 @@ void Player::TakeDamage(float amount) {
 	}
 
 	health_ -= amount;
+	engineCommon_->PlayAudio("stun");
+
 	Flash({ 1.0f, 0.1f, 0.1f, 1.0f }, 0.3f);
 
 	if (health_ <= 0.0f) {

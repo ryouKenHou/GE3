@@ -47,8 +47,9 @@ private:
 	std::unique_ptr<Model> playerModel_;
 	std::unique_ptr<Model> swordModel_;
 	std::unique_ptr<Model> skyDomeModel_;
-    std::unique_ptr<Model> enemyModel_;
+	std::unique_ptr<Model> enemyModel_;
 	std::unique_ptr<Model> backGroundModel_;
+	std::unique_ptr<Model> enemyBulletModel_;
     std::unique_ptr<Object3D> a_;
     std::unique_ptr<Object3D> a2_;
     std::unique_ptr<Sprite> b_;

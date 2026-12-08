@@ -56,7 +56,7 @@ private:
 	bool outlineEnabled_ = true;
 	ParticleTrailComponent trail_;
 
-	float health_ = 100.0f;
+	float health_ = 5.0f;
 
 	// --- Orbiting spare bullets ---
 	struct OrbitVisual {
