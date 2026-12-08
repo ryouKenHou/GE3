@@ -2,11 +2,12 @@
 #include "SceneManager.h"
 #include "GamePlayScene.h"
 #include <memory>
+int TitleScene::a = 0;
 
 void TitleScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneManager) {
 	engineCommon_ = engineCommon;
 	sceneManager_ = sceneManager;
-
+	a++;
 	// Initialize title resources if needed
 	spriteCommon_ = std::make_unique<SpriteCommon>();
 	spriteCommon_->Initialize(engineCommon_);
@@ -21,7 +22,7 @@ void TitleScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneManag
 	engineCommon_->LoadAudio("ui", "resources/sound/ui.mp3");
 	engineCommon_->LoadAudio("bgm", "resources/sound/bgm.mp3");
 
-	engineCommon_->PlayAudio("bgm", true, 0.5f);
+	if(a==1)engineCommon_->PlayAudio("bgm", true, 0.5f);
 }
 
 void TitleScene::Finalize() {
@@ -30,11 +31,13 @@ void TitleScene::Finalize() {
 
 void TitleScene::Update() {
 	engineCommon_->GetInputSystem().Update();
-
+	timer_++;
 	// Press Space or Enter to transition to the Gameplay Scene state
-	if (engineCommon_->GetInputSystem().IsKeyTriggered(DIK_SPACE) || engineCommon_->GetInputSystem().IsKeyTriggered(DIK_RETURN)|| engineCommon_->GetInputSystem().IsGamePadButtonHeld(XINPUT_GAMEPAD_A)) {
-		sceneManager_->ChangeScene(std::make_unique<GamePlayScene>());
-		engineCommon_->PlayAudio("ui");
+	if (timer_ > 30) {
+		if (engineCommon_->GetInputSystem().IsKeyTriggered(DIK_SPACE) || engineCommon_->GetInputSystem().IsKeyTriggered(DIK_RETURN) || engineCommon_->GetInputSystem().IsGamePadButtonHeld(XINPUT_GAMEPAD_A)) {
+			sceneManager_->ChangeScene(std::make_unique<GamePlayScene>());
+			engineCommon_->PlayAudio("ui");
+		}
 	}
 
 	Matrix4x4 orthoProjection = Matrix4x4::MakeOrthographicMatrix(

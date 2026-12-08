@@ -93,8 +93,8 @@ private:
 	Model* itemModel_ = nullptr;
 	Model* bulletModel_ = nullptr;
 
-	float spawnInterval_ = 4.0f;
-	float baseSpawnInterval_ = 4.0f;
+	float spawnInterval_ = 5.0f;
+	float baseSpawnInterval_ = 5.0f;
 	float spawnTimer_ = 0.0f;
 	float minDistance_ = 8.0f;
 	float maxDistance_ = 15.0f;
@@ -103,6 +103,6 @@ private:
 	static constexpr float kBaseMoveSpeed = 2.0f;
 	static constexpr float kBaseHealth = 20.0f;
 	static constexpr float kHealthGrowthPerSecond = 0.5f;
-	static constexpr float kSpawnIntervalDecayPerSecond = 0.01f;
+	static constexpr float kSpawnIntervalDecayPerSecond = 0.002f;
 	static constexpr float kMinSpawnInterval = 0.4f;
 };

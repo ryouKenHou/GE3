@@ -86,7 +86,7 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
 
     enemySpawner_.Initialize(enemyModel_.get());
     enemySpawner_.SetItemModel(swordModel_.get());
-    enemySpawner_.SetSpawnInterval(2.0f);
+    enemySpawner_.SetSpawnInterval(5.0f);
     enemySpawner_.SetSpawnRange(8.0f, 15.0f);
 
     enemyBulletModel_ = std::make_unique<Model>();
@@ -94,7 +94,7 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
     enemyBulletModel_->UsingTemplateModel(1);
     enemySpawner_.SetBulletModel(enemyBulletModel_.get());
 
-    GameObjectManager::GetInstance().Initialize(engineCommon);
+    GameObjectManager::GetInstance().Initialize(engineCommon_);
     player_ = GameObjectManager::GetInstance().CreateGameObject<Player>("Player", playerModel_.get());
     player_->SetPosition({0.f,0.7f,0.f});
     player_->SetBulletModel(swordModel_.get());
