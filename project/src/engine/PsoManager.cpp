@@ -2,7 +2,8 @@
 
 void PSOManager::Initialize(ID3D12Device* device) {
 	CreateRootSignatures(device);
-    CreateParticleRootSignature(device);
+	CreateParticleRootSignature(device);
+	CreatePostProcessRootSignature(device);
 
     D3D12_INPUT_LAYOUT_DESC inputLayout = CreateDefaultInputLayout();
 
@@ -28,6 +29,7 @@ void PSOManager::Initialize(ID3D12Device* device) {
         .SetRootSignature(rootSignatures_[rootSignatureType::Default].Get())
         .SetShaders(vertexShaderBlob, pixelShaderBlob) // Pass compiled shader blobs
         .SetInputLayout(inputLayout)
+        .EnableSecondRenderTarget() // Object3d.PS.hlsl writes encoded normal to SV_TARGET1
         .Build(device);
 
     // 2. Create Wireframe PSO (Reuses same shaders/root signature, just tweaks rasterizer)
@@ -36,6 +38,7 @@ void PSOManager::Initialize(ID3D12Device* device) {
         .SetShaders(vertexShaderBlob, pixelShaderBlob)
         .SetInputLayout(inputLayout)
         .SetWireframe()
+        .EnableSecondRenderTarget()
         .Build(device);
 
     // 3. Create Transparent 3D PSO
@@ -45,6 +48,16 @@ void PSOManager::Initialize(ID3D12Device* device) {
         .SetInputLayout(inputLayout)
         .EnableAlphaBlending()
         //.DisableDepthWrite()
+        .EnableSecondRenderTarget()
+        .Build(device);
+
+    enumPipelines_[PSOType::Sprite2D] = PSOBuilder()
+        .SetRootSignature(rootSignatures_[rootSignatureType::Default].Get())
+        .SetShaders(vertexShaderBlob, pixelShaderBlob)
+        .SetInputLayout(inputLayout)
+        .EnableAlphaBlending()
+        //.DisableDepthWrite()
+        .EnableSecondRenderTarget()
         .Build(device);
 
     IDxcBlob* toonPixelShaderBlob = LoadOrGetShader(L"shader/Toon3d.PS.hlsl", L"ps_6_0", dxcUtils, dxcCompiler, includeHandler);
@@ -54,6 +67,7 @@ void PSOManager::Initialize(ID3D12Device* device) {
         .SetRootSignature(rootSignatures_[rootSignatureType::Default].Get())
         .SetShaders(vertexShaderBlob, toonPixelShaderBlob) // reuse the normal VS, since geometry/UV/normal are unchanged
         .SetInputLayout(inputLayout)
+        .EnableSecondRenderTarget() // Toon3d.PS.hlsl writes encoded normal to SV_TARGET1
         .Build(device);
 
     IDxcBlob* particleVertexShaderBlob = LoadOrGetShader(L"shader/Particle.VS.hlsl", L"vs_6_0", dxcUtils, dxcCompiler, includeHandler);
@@ -78,6 +92,18 @@ void PSOManager::Initialize(ID3D12Device* device) {
         .SetShaders(outlineVSBlob, outlinePSBlob)
         .SetInputLayout(inputLayout) // same vertex layout; PS/VS just ignore texcoord/extra data
         .SetCullFront()
+        .Build(device);
+
+    IDxcBlob* fullscreenVSBlob = LoadOrGetShader(L"shader/FullscreenTriangle.VS.hlsl", L"vs_6_0", dxcUtils, dxcCompiler, includeHandler);
+    IDxcBlob* robertsCrossPSBlob = LoadOrGetShader(L"shader/RobertsCrossOutline.PS.hlsl", L"ps_6_0", dxcUtils, dxcCompiler, includeHandler);
+    assert(fullscreenVSBlob && robertsCrossPSBlob);
+
+    D3D12_INPUT_LAYOUT_DESC emptyInputLayout{};
+    enumPipelines_[PSOType::RobertsCrossOutline] = PSOBuilder()
+        .SetRootSignature(rootSignatures_[rootSignatureType::PostProcess].Get())
+        .SetShaders(fullscreenVSBlob, robertsCrossPSBlob)
+        .SetInputLayout(emptyInputLayout) // fullscreen triangle generated from SV_VertexID, no vertex buffer
+        .SetFullscreenPostProcessDefaults()
         .Build(device);
 }
 
@@ -331,5 +357,76 @@ void PSOManager::CreateParticleRootSignature(ID3D12Device* device) {
     }
 
     hr = device->CreateRootSignature(0, signatureBlob->GetBufferPointer(), signatureBlob->GetBufferSize(), IID_PPV_ARGS(&rootSignatures_[rootSignatureType::Particle]));
+    assert(SUCCEEDED(hr));
+}
+
+void PSOManager::CreatePostProcessRootSignature(ID3D12Device* device) {
+    HREFTYPE hr;
+
+    // t0 = scene color, t1 = scene normal, t2 = scene depth; one table entry each (PS).
+    D3D12_DESCRIPTOR_RANGE colorRange{};
+    colorRange.BaseShaderRegister = 0;
+    colorRange.NumDescriptors = 1;
+    colorRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+    colorRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+
+    D3D12_DESCRIPTOR_RANGE normalRange{};
+    normalRange.BaseShaderRegister = 1;
+    normalRange.NumDescriptors = 1;
+    normalRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+    normalRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+
+    D3D12_DESCRIPTOR_RANGE depthRange{};
+    depthRange.BaseShaderRegister = 2;
+    depthRange.NumDescriptors = 1;
+    depthRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+    depthRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+
+    D3D12_ROOT_SIGNATURE_DESC descriptionRootSignature{};
+    descriptionRootSignature.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE; // fullscreen triangle has no input layout
+
+    D3D12_ROOT_PARAMETER rootParameters[4] = {};
+    // 0: gSceneColor t0, PS
+    rootParameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[0].DescriptorTable.pDescriptorRanges = &colorRange;
+    rootParameters[0].DescriptorTable.NumDescriptorRanges = 1;
+    // 1: gSceneNormal t1, PS
+    rootParameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[1].DescriptorTable.pDescriptorRanges = &normalRange;
+    rootParameters[1].DescriptorTable.NumDescriptorRanges = 1;
+    // 2: gSceneDepth t2, PS
+    rootParameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[2].DescriptorTable.pDescriptorRanges = &depthRange;
+    rootParameters[2].DescriptorTable.NumDescriptorRanges = 1;
+    // 3: OutlineParams b0, PS
+    rootParameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[3].Descriptor.ShaderRegister = 0;
+
+    descriptionRootSignature.pParameters = rootParameters;
+    descriptionRootSignature.NumParameters = _countof(rootParameters);
+
+    D3D12_STATIC_SAMPLER_DESC staticSamplers[1] = {};
+    staticSamplers[0].Filter = D3D12_FILTER_MIN_MAG_MIP_POINT;
+    staticSamplers[0].AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    staticSamplers[0].AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    staticSamplers[0].AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    staticSamplers[0].ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
+    staticSamplers[0].MaxLOD = D3D12_FLOAT32_MAX;
+    staticSamplers[0].ShaderRegister = 0;
+    staticSamplers[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    descriptionRootSignature.pStaticSamplers = staticSamplers;
+    descriptionRootSignature.NumStaticSamplers = _countof(staticSamplers);
+
+    hr = D3D12SerializeRootSignature(&descriptionRootSignature, D3D_ROOT_SIGNATURE_VERSION_1, &signatureBlob, &errorBlob);
+    if (FAILED(hr)) {
+        Log::LogMessage(reinterpret_cast<char*>(errorBlob->GetBufferPointer()));
+        assert(false);
+    }
+
+    hr = device->CreateRootSignature(0, signatureBlob->GetBufferPointer(), signatureBlob->GetBufferSize(), IID_PPV_ARGS(&rootSignatures_[rootSignatureType::PostProcess]));
     assert(SUCCEEDED(hr));
 }

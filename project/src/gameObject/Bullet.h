@@ -21,6 +21,9 @@ public:
 	}
 	void MarkHit(int enemyID) { hitEnemyIDs_.push_back(enemyID); }
 
+	void SetType(int type) { type_ = type; }
+	int GetType() const { return type_; }
+
 private:
 	Vector3 direction_{ 0.0f, 0.0f, 1.0f };
 	float speed_ = 20.0f;
@@ -29,6 +32,7 @@ private:
 	float damage_ = 10.0f;
 
 	bool outlineEnabled_ = true;
+	int type_ = 0; // 0 = normal, 1 = special
 
 	ParticleTrailComponent trail_;
 	std::vector<int> hitEnemyIDs_;

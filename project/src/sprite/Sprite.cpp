@@ -1,5 +1,6 @@
 #include "Sprite.h"
 #include "EngineCommon.h"
+#include <cassert>
 
 void Sprite::Initialize(EngineCommon* engineCommon, SpriteCommon* spriteCommon) {
 	engineCommon_ = engineCommon;
@@ -24,7 +25,11 @@ void Sprite::Initialize(EngineCommon* engineCommon, SpriteCommon* spriteCommon) 
 		engineCommon_->GetCommandList(),
 		engineCommon_->GetSRVAllocator() 
 	);
-	textureSrvGPUHandle = texHandle.gpuHandle;
+	if (texHandle.IsValid()) {
+		textureSrvGPUHandle = texHandle.gpuHandle;
+	} else {
+		assert(false && "Sprite::Initialize - failed to load default texture: invalid descriptor handle (SRV heap full?)");
+	}
 }
 
 void Sprite::SetTexture(const std::string& textureFilePath) {
@@ -35,8 +40,13 @@ void Sprite::SetTexture(const std::string& textureFilePath) {
 		engineCommon_->GetCommandList(),
 		engineCommon_->GetSRVAllocator()
 	);
-	// Update the GPU handle for the new texture
-	textureSrvGPUHandle = texHandle.gpuHandle;
+	// Update the GPU handle for the new texture only if it is valid; otherwise keep the
+	// previous (working) handle rather than binding an invalid descriptor at Draw time.
+	if (texHandle.IsValid()) {
+		textureSrvGPUHandle = texHandle.gpuHandle;
+	} else {
+		assert(false && "Sprite::SetTexture - failed to load texture: invalid descriptor handle (SRV heap full?)");
+	}
 }
 
 void Sprite::Draw() {

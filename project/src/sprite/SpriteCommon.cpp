@@ -20,7 +20,7 @@ void SpriteCommon::CreateRootSignature() {
 }
 
 void SpriteCommon::CreatePipelineState() {	
-	pso_ = engineCommon_->GetPSOManager().GetPSO(PSOType::Transparent3D);
+	pso_ = engineCommon_->GetPSOManager().GetPSO(PSOType::Sprite2D);
 }
 
 void SpriteCommon::CreateVertexAndIndexBuffers() {

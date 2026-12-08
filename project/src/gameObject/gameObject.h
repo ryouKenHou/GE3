@@ -85,9 +85,24 @@ public:
 			materialInstances_[partIndex].data->color = color;
 		}
 	}
+	Vector4 GetColor(size_t partIndex) const {
+		if (partIndex < materialInstances_.size() && materialInstances_[partIndex].data) {
+			return materialInstances_[partIndex].data->color;
+		}
+		return { 1.0f, 1.0f, 1.0f, 1.0f }; // default color if invalid index
+	}
 
 	const Vector4& GetEffectColor() const { return flashColor_; }
-	void SetEffectColor(const Vector4& color) { flashColor_ = color; }
+	void SetEffectColor(const Vector4& color, float intensity) {
+		for (auto& instance : materialInstances_) {
+			if (instance.data) {
+				instance.data->effectColor = color;
+				instance.data->effectColorIntensity = intensity;
+			}
+		}; 
+	}
+	void SetFlashColor(const Vector4& color) { flashColor_ = color; }
+	
 
 	size_t GetPartCount() const { return materialInstances_.size(); }
 
@@ -148,6 +163,8 @@ public:
 		transform_.translation = transform_.translation + velocity_ * deltaTime;
 		isTransformDirty_ = true;
 	}
+	Vector3 GetVelocity() const { return velocity_; }
+	void SetVelocity(const Vector3& velocity) { velocity_ = velocity; }
 
 
 protected:

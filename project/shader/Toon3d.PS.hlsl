@@ -11,12 +11,12 @@ struct PixelShaderOuput
     float32_t4 color : SV_TARGET0;
 };
 
-PixelShaderOuput main(VertexShaderOutput input)
+PixelShaderOutputMRT main(VertexShaderOutput input)
 {
     float4 transformedUV = mul(float32_t4(input.texcoord, 0.0f, 1.0f), gMaterial.uvTransform);
     float32_t4 textureColor = gTexture.Sample(gSampler, transformedUV.xy);
 
-    PixelShaderOuput output;
+    PixelShaderOutputMRT output;
 
     if (gMaterial.enableLighting != 0)
     {
@@ -38,8 +38,11 @@ PixelShaderOuput main(VertexShaderOutput input)
     {
         output.color = gMaterial.color * textureColor;
     }
-    
+
     output.color.rgb += gMaterial.effectColor.rgb * gMaterial.effectColorIntensity;
+
+    // Encode normal from [-1,1] to [0,1] so it survives storage in an UNORM render target.
+    output.normal = float32_t4(normalize(input.normal) * 0.5f + 0.5f, 1.0f);
 
     return output;
 }

@@ -25,6 +25,12 @@ public:
 	bool IsSpawning() const { return spawnTimer_ < spawnDuration_; }
 	bool IsDying() const { return isDying_; }
 
+	void Push(GameObject* other) {
+		Vector3 toOther = other->GetPosition() - GetPosition();
+		Vector3 pushDir = toOther.Normalized();
+		other->SetVelocity(other->GetVelocity() + pushDir * 1.0f);
+	}
+
 private:
 	void StartDying();
 

@@ -48,6 +48,8 @@ void Player::TakeDamage(float amount) {
 
 void Player::HandlePlayerModelAnimation(float deltaTime) {
 	animationTimer_ += deltaTime;
+	effectOffset_.translation.x = 0;
+	effectOffset_.translation.z = 0;
 	effectOffset_.translation.y = 0.7f + 0.2f * std::sin(animationTimer_ * 3.0f);
 
 	if (moveDir_.Length() > 0.0001f) {
@@ -121,11 +123,23 @@ void Player::HandleMove(float deltaTime) {
 void Player::HandleShoot(float deltaTime) {
 	shootTimer_ -= deltaTime;
 	InputSystem& input = GetEngineCommon()->GetInputSystem();
-	if (orbitVisuals_.empty()) {
+	if (orbitVisuals_.size()<=1) {
+		if (orbitVisuals_.empty()) {
+			AddOrbitingBullet();
+			regenTimer_ = regenCooldown_;
+			shootReady_ = false;	
+		}
 		regenTimer_ -= deltaTime;
+		
+
+		if (!shootReady_) {
+			float ratio = std::clamp(1.0f - (regenTimer_ / regenCooldown_), 0.0f, 1.0f);
+			orbitVisuals_.back().object->SetScale({ 0.6f * ratio, 0.6f * ratio, 0.6f * ratio });
+		}
+
 		if (regenTimer_ <= 0.f) {
 			regenTimer_ = regenCooldown_;
-			AddOrbitingBullet();
+			shootReady_ = true;
 		}
 
 		//constexpr float kSpawnOffset = 1.0f; // spawn slightly in front of the player
@@ -137,12 +151,18 @@ void Player::HandleShoot(float deltaTime) {
 		//bullet->SetVisible(true);
 		//bullet->SetShowCollider(true);
 	}
+	else {
+		shootReady_ = true;
+	}
 
 	// Consume one orbiting spare bullet (if any) and fire an extra shot from its
 	// current position, outward along the direction it was orbiting toward.
 	if (shootTimer_ <= 0.f) {
-		if (!orbitVisuals_.empty() && (input.IsKeyHeld(DIK_SPACE) || input.IsGamePadButtonHeld(XINPUT_GAMEPAD_A)) && bulletModel_ != nullptr) {
+		if (shootReady_ && (input.IsKeyHeld(DIK_SPACE) || input.IsGamePadButtonHeld(XINPUT_GAMEPAD_A)) && bulletModel_ != nullptr) {
+			engineCommon_->PlayAudio("shoot");
 			shootTimer_ = shootCooldown_;
+			regenTimer_ = regenCooldown_;
+			if(orbitVisuals_.size() <= 1)shootReady_ = false;
 			OrbitVisual consumed = orbitVisuals_.back();
 			orbitVisuals_.pop_back();
 
@@ -159,6 +179,7 @@ void Player::HandleShoot(float deltaTime) {
 
 			Bullet* extraBullet = GameObjectManager::GetInstance().CreateGameObject<Bullet>("Bullet", bulletModel_);
 			extraBullet->Setup(orbitPos, outwardDir, extraRotationY);
+			extraBullet->SetType(consumed.type);
 			extraBullet->SetVisible(true);
 
 			consumed.object->Destroy();
@@ -180,8 +201,8 @@ void Player::Draw() {
 	}
 
 	if (outlineEnabled_) {
-		model_->SetPSOType(PSOType::Outline);
-		model_->DrawWithTransform(materialAddresses, wvpResource_->GetGPUVirtualAddress());
+		//model_->SetPSOType(PSOType::Outline);
+		//model_->DrawWithTransform(materialAddresses, wvpResource_->GetGPUVirtualAddress());
 		model_->SetPSOType(PSOType::Toon3D); // or Toon3D, restore normal pass
 	}
 
@@ -195,7 +216,7 @@ void Player::Draw() {
 	}
 }
 
-bool Player::AddOrbitingBullet() {
+bool Player::AddOrbitingBullet(int type) {
 	if (static_cast<int>(orbitVisuals_.size()) >= kMaxOrbitingBullets || bulletModel_ == nullptr) {
 		return false;
 	}
@@ -204,7 +225,10 @@ bool Player::AddOrbitingBullet() {
 	visual->SetScale({ 0.4f, 0.4f, 0.4f });
 	visual->SetVisible(true);
 
-	orbitVisuals_.push_back({ visual, 0.0f });
+	orbitVisuals_.push_back({ visual, type, 0.0f });
+	if (type == 1) {
+		visual->SetEffectColor({ 1.0f, 0.95f, 0.1f, 1.0f }, 1.0f); // set effect color for special orbiting bullet
+	}
 	RespaceOrbitingBullets();
 	return true;
 }
@@ -230,8 +254,11 @@ void Player::UpdateOrbitingBullets(float deltaTime) {
 		Vector3 offset{ std::sin(angle) * orbitRadius_, 0.5f, std::cos(angle) * orbitRadius_ };
 		orbit.object->SetPosition(center + offset);
 		orbit.object->SetRotation({ orbit.object->GetRotation().x, angle, orbit.object->GetRotation().z });
-		orbit.object->SetScale({ 0.4f, 0.4f, 0.4f });
+		if (shootReady_) {
+			orbit.object->SetScale({ 0.4f, 0.4f, 0.4f });
+		}
 	}
-
-	orbitVisuals_.back().object->SetScale({ 0.6f, 0.6f, 0.6f }); // last orbiting bullet is slightly larger
+	if (shootReady_) {
+		orbitVisuals_.back().object->SetScale({ 0.6f, 0.6f, 0.6f }); // last orbiting bullet is slightly larger
+	}
 }

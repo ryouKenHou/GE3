@@ -50,6 +50,9 @@ void Renderer::Initialize(WindowManager* windowManager) {
 	// 7. 深度ステンシルビューの初期化
 	InitializeDepthStencilView();
 
+	// 7b. オフスクリーンシーンターゲットの生成（アウトラインポストプロセス用）
+	CreateSceneRenderTargets();
+
 	// 8. フェンスの初期化
 	InitializeFence();
 
@@ -83,18 +86,86 @@ void Renderer::PreDraw() {
 	barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
 	commandList->ResourceBarrier(1, &barrier);
 
-	D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = dsvAllocator_.GetHeap()->GetCPUDescriptorHandleForHeapStart();
-	commandList->OMSetRenderTargets(1, &rtvHandles[backBufferIndex], FALSE, &dsvHandle);
+	// Scene geometry is rendered into the offscreen color + normal MRT so the Roberts Cross
+	// outline pass can later sample them (and the depth buffer) before compositing to the backbuffer.
+	if (sceneTargetsAreShaderResource_) {
+		D3D12_RESOURCE_BARRIER sceneBarriers[2]{};
+		sceneBarriers[0].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+		sceneBarriers[0].Transition.pResource = sceneColorTarget_.Get();
+		sceneBarriers[0].Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+		sceneBarriers[0].Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+		sceneBarriers[1].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+		sceneBarriers[1].Transition.pResource = sceneNormalTarget_.Get();
+		sceneBarriers[1].Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+		sceneBarriers[1].Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+		commandList->ResourceBarrier(2, sceneBarriers);
+		sceneTargetsAreShaderResource_ = false;
+	}
+	if (depthIsShaderResource_) {
+		D3D12_RESOURCE_BARRIER depthBarrier{};
+		depthBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+		depthBarrier.Transition.pResource = depthStencilResource.Get();
+		depthBarrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+		depthBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+		commandList->ResourceBarrier(1, &depthBarrier);
+		depthIsShaderResource_ = false;
+	}
+
+	D3D12_CPU_DESCRIPTOR_HANDLE sceneRtvHandles[] = { sceneColorRtvHandle_, sceneNormalRtvHandle_ };
+	commandList->OMSetRenderTargets(2, sceneRtvHandles, FALSE, &dsvHandle_);
 
 	float clearColor[] = { 0.1f, 0.25f, 0.5f, 1.0f };
-	commandList->ClearRenderTargetView(rtvHandles[backBufferIndex], clearColor, 0, nullptr);
-	commandList->ClearDepthStencilView(dsvHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+	float clearNormal[] = { 0.5f, 0.5f, 1.0f, 1.0f };
+	commandList->ClearRenderTargetView(sceneColorRtvHandle_, clearColor, 0, nullptr);
+	commandList->ClearRenderTargetView(sceneNormalRtvHandle_, clearNormal, 0, nullptr);
+	commandList->ClearDepthStencilView(dsvHandle_, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
 
 	ID3D12DescriptorHeap* descriptorHeaps[] = { srvAllocator_.GetHeap() };
 	commandList->SetDescriptorHeaps(1, descriptorHeaps);	
 
 	commandList->RSSetViewports(1, &viewport);
 	commandList->RSSetScissorRects(1, &scissorRect);
+}
+
+void Renderer::DrawOutlinePass() {
+	// Transition scene color/normal targets and the depth buffer from render-target/depth-write
+	// to pixel-shader-resource so the Roberts Cross shader can sample them.
+	D3D12_RESOURCE_BARRIER toSrvBarriers[3]{};
+	toSrvBarriers[0].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+	toSrvBarriers[0].Transition.pResource = sceneColorTarget_.Get();
+	toSrvBarriers[0].Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+	toSrvBarriers[0].Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+	toSrvBarriers[1].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+	toSrvBarriers[1].Transition.pResource = sceneNormalTarget_.Get();
+	toSrvBarriers[1].Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+	toSrvBarriers[1].Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+	toSrvBarriers[2].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+	toSrvBarriers[2].Transition.pResource = depthStencilResource.Get();
+	toSrvBarriers[2].Transition.StateBefore = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+	toSrvBarriers[2].Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+	commandList->ResourceBarrier(3, toSrvBarriers);
+	sceneTargetsAreShaderResource_ = true;
+	depthIsShaderResource_ = true;
+
+	// Composite into the swapchain backbuffer (already RENDER_TARGET from PreDraw) so that
+	// subsequent sprite/UI drawing lands on top of the outlined scene.
+	UINT backBufferIndex = swapChain->GetCurrentBackBufferIndex();
+	commandList->OMSetRenderTargets(1, &rtvHandles[backBufferIndex], FALSE, nullptr);
+
+	ID3D12PipelineState* pso = psoManager_.GetPSO(PSOType::RobertsCrossOutline);
+	ID3D12RootSignature* rootSig = psoManager_.GetRootSignature(rootSignatureType::PostProcess);
+	commandList->SetPipelineState(pso);
+	commandList->SetGraphicsRootSignature(rootSig);
+	commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+
+	commandList->SetGraphicsRootDescriptorTable(0, sceneColorSrvGpuHandle_);
+	commandList->SetGraphicsRootDescriptorTable(1, sceneNormalSrvGpuHandle_);
+	commandList->SetGraphicsRootDescriptorTable(2, depthSrvGpuHandle_);
+	commandList->SetGraphicsRootConstantBufferView(3, outlineParamsResource_->GetGPUVirtualAddress());
+
+	commandList->RSSetViewports(1, &viewport);
+	commandList->RSSetScissorRects(1, &scissorRect);
+	commandList->DrawInstanced(3, 1, 0, 0);
 }
 
 void Renderer::PostDraw() {
@@ -130,7 +201,7 @@ void Renderer::PostDraw() {
 	hr = commandAllocator->Reset();
 	assert(SUCCEEDED(hr));
 	hr = commandList->Reset(commandAllocator.Get(), nullptr);
-	assert(SUCCEEDED(hr));
+
 }
 
 void Renderer::Finalize() {
@@ -286,7 +357,9 @@ Microsoft::WRL::ComPtr<ID3D12Resource> Renderer::CreateDepthStencilTextureResour
 	resourceDesc.Height = height;
 	resourceDesc.MipLevels = 1;
 	resourceDesc.DepthOrArraySize = 1;
-	resourceDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+	// Typeless so the resource can be viewed both as a DSV (D24_UNORM_S8_UINT) and,
+	// later, as an SRV (R24_UNORM_X8_TYPELESS) by the Roberts Cross outline pass.
+	resourceDesc.Format = DXGI_FORMAT_R24G8_TYPELESS;
 	resourceDesc.SampleDesc.Count = 1;
 	resourceDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
 	resourceDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
@@ -305,6 +378,40 @@ Microsoft::WRL::ComPtr<ID3D12Resource> Renderer::CreateDepthStencilTextureResour
 		&resourceDesc,
 		D3D12_RESOURCE_STATE_DEPTH_WRITE,
 		&depthClearValue,
+		IID_PPV_ARGS(&resource)
+	);
+	assert(SUCCEEDED(hr));
+	return resource;
+}
+
+Microsoft::WRL::ComPtr<ID3D12Resource> Renderer::CreateRenderTargetTextureResource(ID3D12Device* device, int32_t width, int32_t height, DXGI_FORMAT format, const float clearColor[4]) {
+	D3D12_RESOURCE_DESC resourceDesc{};
+	resourceDesc.Width = width;
+	resourceDesc.Height = height;
+	resourceDesc.MipLevels = 1;
+	resourceDesc.DepthOrArraySize = 1;
+	resourceDesc.Format = format;
+	resourceDesc.SampleDesc.Count = 1;
+	resourceDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+	resourceDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+
+	D3D12_HEAP_PROPERTIES heapProperties{};
+	heapProperties.Type = D3D12_HEAP_TYPE_DEFAULT;
+
+	D3D12_CLEAR_VALUE rtClearValue{};
+	rtClearValue.Format = format;
+	rtClearValue.Color[0] = clearColor[0];
+	rtClearValue.Color[1] = clearColor[1];
+	rtClearValue.Color[2] = clearColor[2];
+	rtClearValue.Color[3] = clearColor[3];
+
+	Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+	HRESULT hr = device->CreateCommittedResource(
+		&heapProperties,
+		D3D12_HEAP_FLAG_NONE,
+		&resourceDesc,
+		D3D12_RESOURCE_STATE_RENDER_TARGET,
+		&rtClearValue,
 		IID_PPV_ARGS(&resource)
 	);
 	assert(SUCCEEDED(hr));
@@ -411,7 +518,7 @@ void Renderer::CreateSwapChain() {
 // 各種ディスクリプタヒープの生成
 void Renderer::CreateDescriptorHeaps() {
 	rtvAllocator_.Initialize(device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 4, false);
-	srvAllocator_.Initialize(device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 128, true);
+	srvAllocator_.Initialize(device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 228, true);
 	dsvAllocator_.Initialize(device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 2, false);
 
 	descriptorSizeRTV = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
@@ -446,7 +553,68 @@ void Renderer::InitializeDepthStencilView() {
 	D3D12_DEPTH_STENCIL_VIEW_DESC dsvDesc{};
 	dsvDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
 	dsvDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
-	device->CreateDepthStencilView(depthStencilResource.Get(), &dsvDesc, dsvAllocator_.GetHeap()->GetCPUDescriptorHandleForHeapStart());
+	dsvHandle_ = dsvAllocator_.GetHeap()->GetCPUDescriptorHandleForHeapStart();
+	device->CreateDepthStencilView(depthStencilResource.Get(), &dsvDesc, dsvHandle_);
+
+	// Shader-readable view of the same typeless resource, used by the Roberts Cross outline pass.
+	D3D12_SHADER_RESOURCE_VIEW_DESC depthSrvDesc{};
+	depthSrvDesc.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+	depthSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+	depthSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	depthSrvDesc.Texture2D.MipLevels = 1;
+	DescriptorHandle depthSrvHandle = srvAllocator_.Allocate();
+	depthSrvCpuHandle_ = depthSrvHandle.cpuHandle;
+	depthSrvGpuHandle_ = depthSrvHandle.gpuHandle;
+	device->CreateShaderResourceView(depthStencilResource.Get(), &depthSrvDesc, depthSrvCpuHandle_);
+	depthIsShaderResource_ = false;
+}
+
+// オフスクリーンのシーンカラー・法線ターゲットの生成（Roberts Cross アウトラインポストプロセス用）
+void Renderer::CreateSceneRenderTargets() {
+	float clearColor[4] = { 0.1f, 0.25f, 0.5f, 1.0f };
+	float clearNormal[4] = { 0.5f, 0.5f, 1.0f, 1.0f };
+
+	sceneColorTarget_ = CreateRenderTargetTextureResource(device.Get(), clientWidth, clientHeight, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, clearColor);
+	sceneNormalTarget_ = CreateRenderTargetTextureResource(device.Get(), clientWidth, clientHeight, DXGI_FORMAT_R8G8B8A8_UNORM, clearNormal);
+
+	D3D12_RENDER_TARGET_VIEW_DESC colorRtvDesc{};
+	colorRtvDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+	colorRtvDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+	sceneColorRtvHandle_ = GetCPUDescriptorHandle(rtvAllocator_.GetHeap(), descriptorSizeRTV, 2);
+	device->CreateRenderTargetView(sceneColorTarget_.Get(), &colorRtvDesc, sceneColorRtvHandle_);
+
+	D3D12_RENDER_TARGET_VIEW_DESC normalRtvDesc{};
+	normalRtvDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	normalRtvDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+	sceneNormalRtvHandle_ = GetCPUDescriptorHandle(rtvAllocator_.GetHeap(), descriptorSizeRTV, 3);
+	device->CreateRenderTargetView(sceneNormalTarget_.Get(), &normalRtvDesc, sceneNormalRtvHandle_);
+
+	D3D12_SHADER_RESOURCE_VIEW_DESC colorSrvDesc{};
+	colorSrvDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+	colorSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+	colorSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	colorSrvDesc.Texture2D.MipLevels = 1;
+	DescriptorHandle colorSrvHandle = srvAllocator_.Allocate();
+	sceneColorSrvGpuHandle_ = colorSrvHandle.gpuHandle;
+	device->CreateShaderResourceView(sceneColorTarget_.Get(), &colorSrvDesc, colorSrvHandle.cpuHandle);
+
+	D3D12_SHADER_RESOURCE_VIEW_DESC normalSrvDesc{};
+	normalSrvDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	normalSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+	normalSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	normalSrvDesc.Texture2D.MipLevels = 1;
+	DescriptorHandle normalSrvHandle = srvAllocator_.Allocate();
+	sceneNormalSrvGpuHandle_ = normalSrvHandle.gpuHandle;
+	device->CreateShaderResourceView(sceneNormalTarget_.Get(), &normalSrvDesc, normalSrvHandle.cpuHandle);
+
+	sceneTargetsAreShaderResource_ = false;
+
+	// Constant buffer consumed by RobertsCrossOutline.PS.hlsl (b0).
+	outlineParamsResource_ = CreateBufferResource(device.Get(), sizeof(OutlineParams));
+	outlineParamsResource_->Map(0, nullptr, reinterpret_cast<void**>(&outlineParamsData_));
+	*outlineParamsData_ = OutlineParams{};
+	outlineParamsData_->texelSize[0] = 1.0f / static_cast<float>(clientWidth);
+	outlineParamsData_->texelSize[1] = 1.0f / static_cast<float>(clientHeight);
 }
 
 // フェンスの初期化

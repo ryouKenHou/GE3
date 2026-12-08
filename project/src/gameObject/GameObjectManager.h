@@ -214,7 +214,7 @@ private:
 			float distance = (item->GetPosition() - player->GetPosition()).Length();
 			float contactDistance = item->GetCollider().radius + player->GetCollider().radius;
 			if (distance <= contactDistance) {
-				if (player->AddOrbitingBullet()) {
+				if (player->AddOrbitingBullet(item->GetType())) {
 					item->Destroy();
 				}
 			}
@@ -250,7 +250,49 @@ private:
 					bullet->MarkHit(enemy->GetID());
 					bullet->Flash({ 1.0f, 1.0f, 0.4f, 1.0f }, 0.15f);
 					enemy->TakeDamage(bullet->GetDamage());
+					engineCommon_->PlayAudio("hit");
+
+					if (bullet->GetType() == 1) {
+						// spawn 4 normal bullets in a circle pattern
+						Vector3 bulletPos = bullet->GetPosition();
+						for (int i = 0; i < 4; ++i) {
+							float angle = i * (3.14159265358979323846f / 2.0f); // 90 degrees apart
+							Vector3 dir{ std::sin(angle), 0.0f, std::cos(angle) };
+							float rotationY = std::atan2(dir.x, dir.z);
+							Bullet* extraBullet = GameObjectManager::GetInstance().CreateGameObject<Bullet>("Bullet", bullet->GetModel());
+							extraBullet->Setup(bulletPos, dir, rotationY);
+							extraBullet->SetVisible(true);
+						}
+						bullet->Destroy(); // destroy the special bullet after spawning extras
+					
+					}
 				}
+			}
+		}
+
+		for (auto& enemyObj : gameObjects_) {
+			if (enemyObj->IsDestroyed() || !enemyObj->IsActive()) {
+				continue;
+			}
+			Enemy* enemy = dynamic_cast<Enemy*>(enemyObj.get());
+			if (enemy == nullptr || enemy->IsSpawning() || enemy->IsDead() || enemy->IsDying()) {
+				continue;
+			}
+			for (auto& enemyObj2 : gameObjects_) {
+				if (enemyObj2->IsDestroyed() || !enemyObj2->IsActive()) {
+					continue;
+				}
+				Enemy* enemy2 = dynamic_cast<Enemy*>(enemyObj2.get());
+				if (enemy2 == nullptr || enemy2->IsSpawning() || enemy2->IsDead() || enemy2->IsDying()) {
+					continue;
+				}
+				float distance = (enemy2->GetPosition() - enemy->GetPosition()).Length();
+				float contactDistance = enemy2->GetCollider().radius + enemy->GetCollider().radius;
+				if (distance <= contactDistance) {
+					enemy2->Push(enemy);
+					enemy->Push(enemy2);
+				}
+
 			}
 		}
 	}

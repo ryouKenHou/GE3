@@ -239,6 +239,8 @@
     <FxCompile Include="shader\Toon3d.PS.hlsl" />
     <FxCompile Include="shader\OutlineEffect.VS.hlsl" />
     <FxCompile Include="shader\OutlineEffect.PS.hlsl" />
+    <FxCompile Include="shader\FullscreenTriangle.VS.hlsl" />
+    <FxCompile Include="shader\RobertsCrossOutline.PS.hlsl" />
   </ItemGroup>
   <ItemGroup>
     <None Include="shader\Object3d.hlsli" />

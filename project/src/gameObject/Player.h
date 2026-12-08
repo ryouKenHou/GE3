@@ -19,7 +19,7 @@ public:
 	bool IsDead() const { return health_ <= 0.0f; }
 
 	// --- Orbiting spare bullets (collected from Items) ---
-	bool AddOrbitingBullet();
+	bool AddOrbitingBullet(int type = 0);
 	int GetOrbitingBulletCount() const { return static_cast<int>(orbitVisuals_.size()); }
 	static constexpr int kMaxOrbitingBullets = 3;
 
@@ -61,6 +61,7 @@ private:
 	// --- Orbiting spare bullets ---
 	struct OrbitVisual {
 		GameObject* object = nullptr;
+		int type = 0; // 0 = normal, 1 = special
 		float angleOffset = 0.0f; // radians, relative to orbitAngle_
 	};
 	std::vector<OrbitVisual> orbitVisuals_;
@@ -74,4 +75,5 @@ private:
 	float animationRotationMax_ = 0.2f;
 	float animationRotationSpeed_ = 1.0f; // radians/second
 	Vector3 moveDir_{ 0.0f, 0.0f, 0.0f };
+	bool shootReady_ = false;
 };

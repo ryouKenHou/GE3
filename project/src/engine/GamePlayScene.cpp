@@ -90,10 +90,10 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
     enemySpawner_.SetSpawnRange(8.0f, 15.0f);
 
     GameObjectManager::GetInstance().Initialize(engineCommon);
-    Player* player = GameObjectManager::GetInstance().CreateGameObject<Player>("Player", playerModel_.get());
-    player->SetPosition({0.f,0.7f,0.f});
-    player->SetBulletModel(swordModel_.get());
-    //player->SetShowCollider(true);
+    player_ = GameObjectManager::GetInstance().CreateGameObject<Player>("Player", playerModel_.get());
+    player_->SetPosition({0.f,0.7f,0.f});
+    player_->SetBulletModel(swordModel_.get());
+    //player_->SetShowCollider(true);
 
     GameObject* skyDome = GameObjectManager::GetInstance().CreateGameObject<GameObject>("SkyDome", skyDomeModel_.get());
 
@@ -108,6 +108,43 @@ void GamePlayScene::Initialize(EngineCommon* engineCommon, SceneManager* sceneMa
 	GameObject* background = GameObjectManager::GetInstance().CreateGameObject<GameObject>("Background", backGroundModel_.get());
 	background->SetTransform({ {0.6f,0.6f,0.6f}, {0.0f,0.0f,0.0f}, {0.0f,-0.8f,0.0f} });
     
+    engineCommon_->LoadAudio("hit", "resources/sound/hit.mp3");
+    engineCommon_->LoadAudio("shoot", "resources/sound/shoot.mp3");
+    engineCommon_->LoadAudio("stun", "resources/sound/stun.mp3");
+    engineCommon_->LoadAudio("dead", "resources/sound/dead.mp3");
+
+    gameOverSprite_ = std::make_unique<Sprite>();
+    gameOverSprite_->Initialize(engineCommon_, spriteCommon_);
+    gameOverSprite_->SetTexture("resources/texture/gameover.png");
+    transformSpriteGameOver_.scale = { 640.f*2.f, 360.f*2.f, 2.0f };
+    transformSpriteGameOver_.translation = { 0.f, 0.f, 0.f };
+
+    scoreUiSprite_ = std::make_unique<Sprite>();
+    scoreUiSprite_->Initialize(engineCommon_, spriteCommon_);
+    scoreUiSprite_->SetTexture("resources/texture/Font/score.png");
+    transformScoreUiSprite_.scale = { 640.f * 0.2f, 360.f * 0.2f,1.0f };
+    transformScoreUiSprite_.translation = defaultScoreSpriteTranslation_ - Vector3{ 0.f, 70.f, 0.f };
+
+    scoreSprite_ = std::make_unique<Sprite>();
+    scoreSprite_->Initialize(engineCommon_, spriteCommon_);
+    for (int i = 0; i < kScoreDigitCount; ++i) {
+        scoreDigitSprites_[i] = std::make_unique<Sprite>();
+        scoreDigitSprites_[i]->Initialize(engineCommon_, spriteCommon_);
+        scoreDigitSprites_[i]->SetTexture("resources/texture/Font/nums.png");
+    }
+    scoreSprite_->SetTexture("resources/texture/Font/nums.png");
+    transformScoreSprite_.scale = { 640.f * 0.2f, 360.f * 0.2f,1.0f };
+    transformScoreSprite_.translation = defaultScoreSpriteTranslation_;
+    uvTransformScoreSprite_.scale = {  0.1f,  0.99f, 1.f };
+    uvTransformScoreSprite_.translation = { 0.0f, 0.0f,0.f };
+
+    countdownDigitSprites_ = std::make_unique<Sprite>();
+    countdownDigitSprites_->Initialize(engineCommon_, spriteCommon_);
+    countdownDigitSprites_->SetTexture("resources/texture/Font/nums.png");
+    countdownDigitTransforms_.scale = { 640.f * 0.2f, 360.f * 0.2f, 1.0f };
+    countdownDigitTransforms_.translation = countdownBaseTranslation_;
+    countdownDigitUvTransforms_.scale = {0.1f,   0.99f, 1.f };
+    countdownDigitUvTransforms_.translation = { 0.0f, 0.0f, 0.0f };
 }
 
 void GamePlayScene::Finalize() {
@@ -127,6 +164,11 @@ void GamePlayScene::Update() {
     engineCommon_->GetInputSystem().Update();
 
 	float deltaTime = 1.f/60.f;
+	timer_ += deltaTime;
+	if (timer_>1.f && int(timer_) % 2 == 0) {
+        timer_ = 0;
+		score_++;
+    }
 
     BYTE* keyboardState = engineCommon_->GetInputSystem().getKeyboardState();
 
@@ -186,6 +228,79 @@ void GamePlayScene::Update() {
         enemySpawner_.Update(deltaTime, playerForSpawn->GetPosition());
     }
 
+    
+	gameOverSprite_->SetTransform(transformSpriteGameOver_);
+    gameOverSprite_->SetUVTransform(uvTransformSprite_);
+	gameOverSprite_->UpdateTransforms(orthoProjection);
+	
+    scoreUiSprite_->SetTransform(transformScoreUiSprite_);
+    scoreUiSprite_->SetUVTransform(uvTransformScoreUiSprite_);
+    scoreUiSprite_->UpdateTransforms(orthoProjection);
+    
+    countdownDigitSprites_->SetTransform(countdownDigitTransforms_);
+    countdownDigitSprites_->SetUVTransform(countdownDigitUvTransforms_);
+    countdownDigitSprites_->UpdateTransforms(orthoProjection);
+
+    scoreSprite_->SetTransform(transformScoreSprite_);
+    scoreSprite_->SetUVTransform(uvTransformScoreSprite_);
+    scoreSprite_->UpdateTransforms(orthoProjection);
+    
+    {
+        // ---- 4-digit score display ----
+        // Extracts each decimal digit of score_ (clamped to 0-9999) and positions
+        // 4 digit sprites side-by-side, reusing the same digit sheet convention as
+        // scoreSprite_: uvTransform.translation.x = digitValue * 0.1f selects which
+        // digit glyph to show, and scale {0.1f, 0.99f, 1.f} crops to one glyph.
+        int clampedScore = score_;
+        if (clampedScore < 0) clampedScore = 0;
+        if (clampedScore > 9999) clampedScore = 9999;
+
+        int digits[kScoreDigitCount];
+        int remaining = clampedScore;
+        for (int i = kScoreDigitCount - 1; i >= 0; --i) {
+            digits[i] = remaining % 10;
+            remaining /= 10;
+        }
+
+        // Horizontal distance (in screen pixels, matching transformScoreSprite_'s
+        // space) between each digit. Tune this if digits overlap or have gaps.
+        const float kDigitSpacing = 100.0f;
+
+        for (int i = 0; i < kScoreDigitCount; ++i) {
+            scoreDigitTransforms_[i] = transformScoreSprite_;
+            scoreDigitTransforms_[i].translation.x = transformScoreSprite_.translation.x + static_cast<float>(i) * kDigitSpacing;
+
+            scoreDigitUvTransforms_[i] = uvTransformScoreSprite_;
+            scoreDigitUvTransforms_[i].translation.x = static_cast<float>(digits[i]) * 0.1f;
+
+            if (i != -1) {
+                scoreDigitSprites_[i]->SetTransform(scoreDigitTransforms_[i]);
+                scoreDigitSprites_[i]->SetUVTransform(scoreDigitUvTransforms_[i]);
+            }
+            scoreDigitSprites_[i]->UpdateTransforms(orthoProjection);
+        }
+    }
+    //*scoreDigitSprites_[0]->wvpData = { wvpMatrixSpriteScore, worldMatrixSpriteScore };
+    //scoreDigitSprites_[0]->materialData->uvTransform = Matrix4x4::MakeAffineMatrix(uvTransformScoreSprite_.scale, uvTransformScoreSprite_.rotation, uvTransformScoreSprite_.translation + Vector3{ 0.1f,0.f,0.f });
+
+    // ---- Game Over detection ----
+    if (!gameOver_ && player_->GetHealth() <= 0) {
+        gameOver_ = true;
+        gameOverTimer_ = 0.0f;
+        transformScoreSprite_.translation = gameOverSpriteTranslation_;
+        transformScoreUiSprite_.translation = gameOverSpriteTranslation_ - Vector3{ 0.f, 70.f, 0.f };
+    }
+
+    // While game over, left-click resets the run; skip all other gameplay
+    // updates (shooting, map rotation, enemy/bullet logic) until reset.
+    if (gameOver_) {
+        gameOverTimer_ += deltaTime_;
+		InputSystem& input = engineCommon_->GetInputSystem();
+        if (gameOverTimer_ >= kGameOverInputDelay && (input.IsKeyHeld(DIK_SPACE) || input.IsGamePadButtonHeld(XINPUT_GAMEPAD_A))) {
+            sceneManager_->ChangeScene(std::make_unique<TitleScene>());
+        }
+        return;
+    }
 }
 
 void GamePlayScene::Draw() {
@@ -272,6 +387,18 @@ void GamePlayScene::Draw() {
     ImGui::DragFloat2("sprite uv scale", &spriteUVTransform.scale.x, 0.01f);
     ImGui::DragFloat("sprite uv rotation", &spriteUVTransform.rotation.z, 0.01f);
 	b_->SetUVTransform(spriteUVTransform);
+    ImGui::Text(" ");
+    ImGui::Text("------- sprite2 UI -----------------");
+    Transform spriteTransform2 = scoreDigitSprites_[0]->GetTransform();
+    ImGui::DragFloat3("sprite2 transform", &spriteTransform2.translation.x, 0.1f);
+    ImGui::DragFloat3("sprite2 rotation", &spriteTransform2.rotation.x, 0.1f);
+    ImGui::DragFloat3("sprite2 scale", &spriteTransform2.scale.x, 0.1f);
+    scoreDigitSprites_[0]->SetTransform(spriteTransform2);
+    Transform spriteUVTransform2 = scoreDigitSprites_[0]->GetUVTransform();
+    ImGui::DragFloat2("sprite2 uv transform", &spriteUVTransform2.translation.x, 0.01f);
+    ImGui::DragFloat2("sprite2 uv scale", &spriteUVTransform2.scale.x, 0.01f);
+    ImGui::DragFloat("sprite2 uv rotation", &spriteUVTransform2.rotation.z, 0.01f);
+    scoreDigitSprites_[0]->SetUVTransform(spriteUVTransform2);
 
     ImGui::Text(" ");
     ImGui::Text("------- ball -----------------");
@@ -323,7 +450,23 @@ void GamePlayScene::Draw() {
     ImGui::Render();
 #endif
 
+    // Composite the Roberts Cross outline from the offscreen scene color/normal/depth into the
+    // backbuffer before sprites/UI so only the 3D world gets outlined.
+    
+
     spriteCommon_->PreDraw();
+    if (gameOver_) gameOverSprite_->Draw();
+    else countdownDigitSprites_->Draw();
+    //for (int i = 0; i < kScoreDigitCount; ++i) {
+    //	scoreDigitSprites_[i]->SetTextureHandle(scoreSprite_->GetTextureHandle());
+    //}
+    //scoreSprite_->Draw();
+    scoreUiSprite_->Draw();
+    for (int i = 0; i < kScoreDigitCount; ++i) {
+        scoreDigitSprites_[i]->Draw();
+    }
     if (showSprite_) b_->Draw();
+
+    engineCommon_->DrawOutlinePass();
     engineCommon_->PostDraw();
 }

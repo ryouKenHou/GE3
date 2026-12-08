@@ -18,6 +18,9 @@ void Enemy::Initialize(EngineCommon* engineCommon, Model* model) {
 
 void Enemy::Update(float deltaTime) {
 	GameObject::Update(deltaTime);
+
+	velocity_ = velocity_ * 0.9f; // damping
+
 	if (isDying_) {
 		deathTimer_ += deltaTime;
 		float t = std::clamp(deathTimer_ / deathDuration_, 0.0f, 1.0f);
@@ -86,6 +89,7 @@ void Enemy::TakeDamage(float amount) {
 	if (health_ <= 0.0f) {
 		health_ = 0.0f;
 		StartDying();
+		engineCommon_->PlayAudio("dead");
 	}
 }
 
@@ -102,6 +106,9 @@ void Enemy::StartDying() {
 		Item* item = GameObjectManager::GetInstance().CreateGameObject<Item>("Item", itemModel_);
 		item->SetPosition(GetPosition());
 		item->SetVisible(true);
+		if (roll < itemDropChance_ * 0.5f){
+			item->SetType(1);		
+		}
 	}
 }
 
@@ -117,8 +124,8 @@ void Enemy::Draw() {
 	}
 
 	if (outlineEnabled_) {
-		model_->SetPSOType(PSOType::Outline);
-		model_->DrawWithTransform(materialAddresses, wvpResource_->GetGPUVirtualAddress());
+		//model_->SetPSOType(PSOType::Outline);
+		//model_->DrawWithTransform(materialAddresses, wvpResource_->GetGPUVirtualAddress());
 
 		model_->SetPSOType(PSOType::Toon3D);
 	}

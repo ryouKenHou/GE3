@@ -202,7 +202,7 @@ void GameObject::UpdateHitFlash(float deltaTime) {
 		auto randomUnit = []() { return (static_cast<float>(std::rand()) / RAND_MAX) * 2.0f - 1.0f; }; // [-1, 1]
 
 		float shakeAmount = shakeMagnitude_ * intensity; // fades out alongside the color flash
-		effectOffset_.translation = {
+		effectOffset_.translation = effectOffset_.translation + Vector3{
 			randomUnit() * shakeAmount,
 			randomUnit() * shakeAmount,
 			randomUnit() * shakeAmount

@@ -45,6 +45,14 @@ struct Material
     float32_t4x4 uvTransform;
 };
 
+// Shared MRT output for opaque/toon scene passes: SV_TARGET0 is the lit color,
+// SV_TARGET1 is the world-space normal encoded into [0,1] for the outline post-process pass.
+struct PixelShaderOutputMRT
+{
+    float32_t4 color : SV_TARGET0;
+    float32_t4 normal : SV_TARGET1;
+};
+
 struct TransformationMatrix
 {
     float32_t4x4 WVP;

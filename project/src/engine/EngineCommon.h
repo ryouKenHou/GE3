@@ -31,6 +31,7 @@ public:
 
 	void PreDraw() {renderer_.PreDraw();}
 	void PostDraw() {renderer_.PostDraw();}
+	void DrawOutlinePass() {renderer_.DrawOutlinePass();}
 	void Finalize();
 
 	// ================= Audio Function Declarations =================

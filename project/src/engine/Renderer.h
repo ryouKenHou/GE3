@@ -73,6 +73,10 @@ public:
 	void InitializeViewport();
 	void InitializeScissorRect();
 	void InitializeLight();
+
+	// --- Roberts Cross outline post-process ---
+	void CreateSceneRenderTargets();
+	void DrawOutlinePass();
 #ifdef _DEBUG
 	void InitializeImGui();
 #endif
@@ -84,6 +88,8 @@ public:
 	DescriptorHandle LoadTexture(const std::string& filePath);
 
 	Microsoft::WRL::ComPtr<ID3D12Resource> CreateDepthStencilTextureResource(ID3D12Device* device, int32_t width, int32_t height);
+
+	Microsoft::WRL::ComPtr<ID3D12Resource> CreateRenderTargetTextureResource(ID3D12Device* device, int32_t width, int32_t height, DXGI_FORMAT format, const float clearColor[4]);
 
 	D3D12_CPU_DESCRIPTOR_HANDLE GetCPUDescriptorHandle(ID3D12DescriptorHeap* descriptorHeap, uint32_t descriptorSize, uint32_t index);
 
@@ -132,10 +138,32 @@ private:
 	HANDLE fenceEvent;
 
 	Microsoft::WRL::ComPtr<ID3D12Resource> depthStencilResource;
+	D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle_{};
+	D3D12_GPU_DESCRIPTOR_HANDLE depthSrvGpuHandle_{};
+	D3D12_CPU_DESCRIPTOR_HANDLE depthSrvCpuHandle_{};
+	bool depthIsShaderResource_ = false; // tracks current resource state: DEPTH_WRITE (false) vs PIXEL_SHADER_RESOURCE (true)
+
+	// --- Offscreen scene targets for the Roberts Cross outline post-process ---
+	Microsoft::WRL::ComPtr<ID3D12Resource> sceneColorTarget_;
+	Microsoft::WRL::ComPtr<ID3D12Resource> sceneNormalTarget_;
+	D3D12_CPU_DESCRIPTOR_HANDLE sceneColorRtvHandle_{};
+	D3D12_CPU_DESCRIPTOR_HANDLE sceneNormalRtvHandle_{};
+	D3D12_GPU_DESCRIPTOR_HANDLE sceneColorSrvGpuHandle_{};
+	D3D12_GPU_DESCRIPTOR_HANDLE sceneNormalSrvGpuHandle_{};
+	bool sceneTargetsAreShaderResource_ = false; // tracks current resource state: RENDER_TARGET (false) vs PIXEL_SHADER_RESOURCE (true)
+
+	struct OutlineParams {
+		float texelSize[2] = { 0.0f, 0.0f };
+		float depthThreshold = 0.0007f;
+		float normalThreshold = 0.95f;
+		float outlineColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+	};
+	Microsoft::WRL::ComPtr<ID3D12Resource> outlineParamsResource_;
+	OutlineParams* outlineParamsData_ = nullptr;
 
 	D3D12_VIEWPORT viewport;
 	D3D12_RECT scissorRect;	
-	
+
 	Microsoft::WRL::ComPtr<ID3D12Resource> directionalLightResource;
 
 	WindowManager* windowManager_ = nullptr;

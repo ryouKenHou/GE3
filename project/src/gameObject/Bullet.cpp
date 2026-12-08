@@ -33,6 +33,10 @@ void Bullet::Update(float deltaTime) {
 
 	trail_.SyncPosition(GetPosition());
 
+	if (type_ == 1) {
+		SetEffectColor({ 1.0f, 0.95f, 0.1f, 1.0f }, 1.0f); 
+	}
+
 	aliveTime_ += deltaTime;
 	if (aliveTime_ >= lifeTime_) {
 		Destroy();
@@ -51,8 +55,8 @@ void Bullet::Draw() {
 	}
 
 	if (outlineEnabled_) {
-		model_->SetPSOType(PSOType::Outline);
-		model_->DrawWithTransform(materialAddresses, wvpResource_->GetGPUVirtualAddress());
+		//model_->SetPSOType(PSOType::Outline);
+		//model_->DrawWithTransform(materialAddresses, wvpResource_->GetGPUVirtualAddress());
 		model_->SetPSOType(PSOType::Toon3D); // or Toon3D, restore normal pass
 	}
 

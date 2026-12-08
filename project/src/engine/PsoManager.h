@@ -86,6 +86,26 @@ public:
         return *this;
     }
 
+    // Preset Helper: enable a second render target (e.g. view-space normal G-buffer)
+    // alongside SV_TARGET0, for scene passes that output MRT (color + normal).
+    PSOBuilder& EnableSecondRenderTarget(DXGI_FORMAT format = DXGI_FORMAT_R8G8B8A8_UNORM) {
+        desc_.NumRenderTargets = 2;
+        desc_.RTVFormats[1] = format;
+        desc_.BlendState.RenderTarget[1].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+        return *this;
+    }
+
+    // Preset Helper: fullscreen post-process passes have no vertex input, no depth test,
+    // and write straight to the (non-sRGB) backbuffer format.
+    PSOBuilder& SetFullscreenPostProcessDefaults() {
+        desc_.DepthStencilState.DepthEnable = FALSE;
+        desc_.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+        desc_.DSVFormat = DXGI_FORMAT_UNKNOWN;
+        desc_.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        desc_.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+        return *this;
+    }
+
     Microsoft::WRL::ComPtr<ID3D12PipelineState> Build(ID3D12Device* device) {
         Microsoft::WRL::ComPtr<ID3D12PipelineState> pso;
         HRESULT hr = device->CreateGraphicsPipelineState(&desc_, IID_PPV_ARGS(&pso));
@@ -100,21 +120,23 @@ private:
 
 // Known pipeline types in your engine
 enum class PSOType {
-    Opaque3D,
-    Transparent3D,
-    Wireframe,
-    Outline,
-    Toon3D,
-    Sprite2D,    
-    UI,
-    Particle
+	Opaque3D,
+	Transparent3D,
+	Wireframe,
+	Outline,
+	Toon3D,
+	Sprite2D,    
+	UI,
+	Particle,
+	RobertsCrossOutline
 };
 
 enum class rootSignatureType {
 	Default,
 	Sprite,
 	UI,
-    Particle
+	Particle,
+	PostProcess
 };
 
 class PSOManager {
@@ -145,8 +167,9 @@ private:
     IDxcBlob* CompileShader(const std::wstring& filePath, const wchar_t* profile, IDxcUtils* dxcUtils, IDxcCompiler3* dxcCompiler,IDxcIncludeHandler* includeHandler);
 
 	void CreateRootSignatures(ID3D12Device* device);
-    void CreateParticleRootSignature(ID3D12Device* device);
-    D3D12_INPUT_LAYOUT_DESC CreateDefaultInputLayout();
+	void CreateParticleRootSignature(ID3D12Device* device);
+	void CreatePostProcessRootSignature(ID3D12Device* device);
+	D3D12_INPUT_LAYOUT_DESC CreateDefaultInputLayout();
 
     std::unordered_map<std::string, Microsoft::WRL::ComPtr<IDxcBlob>> shaderBlobs_;
 
