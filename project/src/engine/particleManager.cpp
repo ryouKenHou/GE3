@@ -209,9 +209,9 @@ void ParticleEmitter::Draw() {
 
 	cmdList->DrawInstanced(6, static_cast<UINT>(particles_.size()), 0, 0);
 }
-
-void ParticleEmitter::DrawImGui() {
 #ifdef _DEBUG
+void ParticleEmitter::DrawImGui() {
+
 	ImGui::PushID(name_.c_str());
 	if (ImGui::TreeNode(name_.c_str())) {
 		ImGui::Text("Alive: %zu / %u", particles_.size(), maxParticles_);
@@ -271,9 +271,9 @@ void ParticleEmitter::DrawImGui() {
 		ImGui::TreePop();
 	}
 	ImGui::PopID();
-#endif
-}
 
+}
+#endif
 void ParticleEmitter::Serialize(std::ostream& out) const {
 	out << "[Emitter]\n";
 	out << "name=" << name_ << "\n";
@@ -412,9 +412,9 @@ void ParticleManager::Draw() {
 		emitter.Draw();
 	}
 }
-
-void ParticleManager::DrawImGui() {
 #ifdef _DEBUG
+void ParticleManager::DrawImGui() {
+
 	ImGui::Begin("Particle Editor");
 
 	ImGui::Text("Emitters: %zu", emitters_.size());
@@ -521,9 +521,9 @@ void ParticleManager::DrawImGui() {
 	}
 
 	ImGui::End();
-#endif
-}
 
+}
+#endif
 size_t ParticleManager::AddField(const ParticleField& field) {
 	fields_.push_back(field);
 	return fields_.size() - 1;

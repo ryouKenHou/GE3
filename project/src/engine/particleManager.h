@@ -100,7 +100,9 @@ public:
 	void Emit(const Vector3& position, uint32_t count = 1);
 	void Update(float deltaTime, const Matrix4x4& billboardMatrix, const Matrix4x4& viewProjection, const std::vector<ParticleField>& fields);
 	void Draw();
+#ifdef _DEBUG
 	void DrawImGui();
+#endif
 
 	EmitterParams& GetParams() { return params_; }
 	const std::string& GetName() const { return name_; }
@@ -160,8 +162,10 @@ public:
 
 	void Update(float deltaTime, const Matrix4x4& billboardMatrix, const Matrix4x4& viewProjection);
 	void Draw();
-	void DrawImGui();
 
+#ifdef _DEBUG
+	void DrawImGui();
+#endif
 	// ---------- Field management (global, affects all emitters) ----------
 	size_t AddField(const ParticleField& field);
 	void RemoveField(size_t index);
