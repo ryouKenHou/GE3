@@ -165,7 +165,7 @@ void Enemy::StartDying() {
 		Item* item = GameObjectManager::GetInstance().CreateGameObject<Item>("Item", itemModel_);
 		item->SetPosition(GetPosition());
 		item->SetVisible(true);
-		if (roll < itemDropChance_ * 0.5f){
+		if (roll < itemDropChance_ * 0.7f){
 			item->SetType(1);		
 		}
 	}

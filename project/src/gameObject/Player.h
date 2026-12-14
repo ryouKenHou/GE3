@@ -19,9 +19,9 @@ public:
 	bool IsDead() const { return health_ <= 0.0f; }
 
 	// --- Orbiting spare bullets (collected from Items) ---
-	bool AddOrbitingBullet(int type = 0);
+	bool AddOrbitingBullet(int type = 0, bool ready = true);
 	int GetOrbitingBulletCount() const { return static_cast<int>(orbitVisuals_.size()); }
-	static constexpr int kMaxOrbitingBullets = 3;
+	static constexpr int kMaxOrbitingBullets = 5;
 
 	void Update(float deltaTime) override;
 	void Initialize(EngineCommon* engineCommon, Model* model) override;
@@ -63,10 +63,12 @@ private:
 		GameObject* object = nullptr;
 		int type = 0; // 0 = normal, 1 = special
 		float angleOffset = 0.0f; // radians, relative to orbitAngle_
+		bool readyToShoot = true; // whether this orbiting bullet can be consumed to shoot
+		float targetAngleOffset = 0.0f; // for smooth interpolation of angleOffset
 	};
 	std::vector<OrbitVisual> orbitVisuals_;
 	float orbitAngle_ = 0.0f;      // current base rotation angle, radians
-	float orbitSpeed_ = 2.0f;      // radians/second
+	float orbitSpeed_ = 2.5f;      // radians/second
 	float orbitRadius_ = 0.8f;
 
 	// --- Player model animation ---

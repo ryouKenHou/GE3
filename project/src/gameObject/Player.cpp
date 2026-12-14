@@ -125,24 +125,34 @@ void Player::HandleMove(float deltaTime) {
 void Player::HandleShoot(float deltaTime) {
 	shootTimer_ -= deltaTime;
 	InputSystem& input = GetEngineCommon()->GetInputSystem();
-	if (orbitVisuals_.size()<=1) {
-		if (orbitVisuals_.empty()) {
-			AddOrbitingBullet();
+	if (orbitVisuals_.size()<=3) {
+		bool allready = true;
+		for (auto& orbit : orbitVisuals_) {
+			if (!orbit.readyToShoot) {
+				allready = false;
+				break;
+			}
+		}
+
+		if (orbitVisuals_.size() < 3 && allready) {
+			AddOrbitingBullet(0, false);
 			regenTimer_ = regenCooldown_;
-			shootReady_ = false;	
+			if (orbitVisuals_.size() == 1) shootReady_ = false;
 		}
 		regenTimer_ -= deltaTime;
 		
-
-		if (!shootReady_) {
+		for (auto& orbit : orbitVisuals_) {
+			if (orbit.readyToShoot)continue;
 			float ratio = std::clamp(1.0f - (regenTimer_ / regenCooldown_), 0.0f, 1.0f);
-			orbitVisuals_.back().object->SetScale({ 0.6f * ratio, 0.6f * ratio, 0.6f * ratio });
+			orbit.object->SetScale({ 0.6f * ratio, 0.6f * ratio, 0.6f * ratio });
+			if (regenTimer_ <= 0.f) {
+				orbit.readyToShoot = true;
+				regenTimer_ = regenCooldown_;
+				shootReady_ = true;
+			}
 		}
 
-		if (regenTimer_ <= 0.f) {
-			regenTimer_ = regenCooldown_;
-			shootReady_ = true;
-		}
+		
 
 		//constexpr float kSpawnOffset = 1.0f; // spawn slightly in front of the player
 		//Vector3 spawnPos = GetPosition() + facing_ * kSpawnOffset;
@@ -218,7 +228,7 @@ void Player::Draw() {
 	}
 }
 
-bool Player::AddOrbitingBullet(int type) {
+bool Player::AddOrbitingBullet(int type, bool ready) {
 	if (static_cast<int>(orbitVisuals_.size()) >= kMaxOrbitingBullets || bulletModel_ == nullptr) {
 		return false;
 	}
@@ -227,7 +237,12 @@ bool Player::AddOrbitingBullet(int type) {
 	visual->SetScale({ 0.4f, 0.4f, 0.4f });
 	visual->SetVisible(true);
 
-	orbitVisuals_.push_back({ visual, type, 0.0f });
+	size_t count = orbitVisuals_.size();
+	float startAngle = orbitVisuals_.empty() ? 0.0f : orbitVisuals_.begin()->angleOffset;
+	float targetAngleOffset = startAngle - 1.0f * 3.141592f;
+	
+
+	orbitVisuals_.insert(orbitVisuals_.begin(), { visual, type, 0.0f, ready ,targetAngleOffset });
 	if (type == 1) {
 		visual->SetEffectColor({ 1.0f, 0.95f, 0.1f, 1.0f }, 1.0f); // set effect color for special orbiting bullet
 	}
@@ -238,8 +253,9 @@ bool Player::AddOrbitingBullet(int type) {
 void Player::RespaceOrbitingBullets() {
 	constexpr float kPi = 3.14159265358979323846f;
 	size_t count = orbitVisuals_.size();
-	for (size_t i = 0; i < count; ++i) {
-		orbitVisuals_[i].angleOffset = (2.0f * kPi * static_cast<float>(i)) / static_cast<float>(count);
+	float startAngle = orbitVisuals_.back().angleOffset; // keep the last bullet's angle as the starting point
+	for (size_t i = 0; i < count; i++) {
+		orbitVisuals_[count-1-i].targetAngleOffset = startAngle + (2.0f * kPi * static_cast<float>(i)) / static_cast<float>(count);
 	}
 }
 
@@ -248,19 +264,21 @@ void Player::UpdateOrbitingBullets(float deltaTime) {
 		return;
 	}
 
-	orbitAngle_ += orbitSpeed_ * deltaTime;
+	orbitAngle_ -= orbitSpeed_ * deltaTime;
 
 	Vector3 center = GetPosition();
 	for (auto& orbit : orbitVisuals_) {
-		float angle = orbitAngle_ + orbit.angleOffset;
-		Vector3 offset{ std::sin(angle) * orbitRadius_, 0.5f, std::cos(angle) * orbitRadius_ };
+		float angleDiff = orbit.targetAngleOffset - orbit.angleOffset;
+		orbit.angleOffset += angleDiff * std::clamp(deltaTime * 5.0f, 0.0f, 1.0f); // smooth interpolation
+		float angle = (orbitAngle_ + orbit.angleOffset);
+		Vector3 offset{ -std::sin(angle) * orbitRadius_, 0.5f, std::cos(angle) * orbitRadius_ };
 		orbit.object->SetPosition(center + offset);
 		orbit.object->SetRotation({ orbit.object->GetRotation().x, angle, orbit.object->GetRotation().z });
-		if (shootReady_) {
+		if (orbit.readyToShoot) {
 			orbit.object->SetScale({ 0.4f, 0.4f, 0.4f });
 		}
 	}
-	if (shootReady_) {
+	if (orbitVisuals_.back().readyToShoot) {
 		orbitVisuals_.back().object->SetScale({ 0.6f, 0.6f, 0.6f }); // last orbiting bullet is slightly larger
 	}
 }
